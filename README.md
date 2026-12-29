@@ -112,7 +112,7 @@ Click any stream in the popover to start playing. Click again to stop.
 
 Each stream gets its own control card with play/pause, mute, volume, device picker, and stop. When playing multiple streams, tap a card to make it the active target for hotkeys. The active card is expanded; inactive cards collapse to save space.
 
-For video streams, click the rectangle icon to open a floating video window. Controls appear on hover and auto-hide after 3 seconds. Keyboard shortcuts work when the window is focused:
+For video streams, click the rectangle icon to open a floating video window. Controls appear on hover and hide again 3 seconds after your pointer leaves the window. Keyboard shortcuts work when the window is focused:
 
 | Key | Action |
 |-----|--------|
@@ -219,8 +219,10 @@ Stated plainly, as of this HEAD (verified against the code, 2026-12-29):
 - **A bad URL never reports "offline".** URL resolution falls back to handing your
   original URL straight to the player as a last resort (`StreamProbe.swift` `resolve`
   returns "audio/aac, live" for anything nothing else matched). So a dead link shows
-  as "playing" and reconnects every 8/20 s (30 s for proxied streams) instead of
-  failing — no reachable code path can report a dead URL.
+  as "playing" and reconnects on a loop — a failed player item reconnects
+  immediately when the stream has no source page, otherwise retries continue
+  every 8/20 s (30 s for proxied streams) — instead of failing; no reachable
+  code path can report a dead URL.
 - **Status messages are invisible.** "Failed", "Reconnecting...", "Stream offline"
   are written to an internal status string that no screen reads. The visible
   playback signals — the green waveform and the pause glyph on a stream's card —
