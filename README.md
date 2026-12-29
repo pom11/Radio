@@ -112,7 +112,7 @@ Click any stream in the popover to start playing. Click again to stop.
 
 Each stream gets its own control card with play/pause, mute, volume, device picker, and stop. When playing multiple streams, tap a card to make it the active target for hotkeys. The active card is expanded; inactive cards collapse to save space.
 
-For video streams, click the rectangle icon to open a floating video window. Controls appear on hover and auto-hide after 2 seconds. Keyboard shortcuts work when the window is focused:
+For video streams, click the rectangle icon to open a floating video window. Controls appear on hover and hide again 3 seconds after your pointer leaves the window. Keyboard shortcuts work when the window is focused:
 
 | Key | Action |
 |-----|--------|
@@ -136,7 +136,7 @@ All hotkeys are configurable in Settings > Hotkeys:
 |--------|-------------|
 | Toggle Radio | Show/hide the popover |
 | Play / Pause | Toggle stream playback |
-| Volume Up / Down | Adjust volume by 10% |
+| Volume Up / Down | Adjust volume by 5% (global hotkeys); ±10% via Siri |
 | Mute / Unmute | Toggle mute |
 | Solo Toggle | Mute all other streams |
 | Cycle Player | Switch active player |
@@ -170,13 +170,20 @@ Additional intents available in the Shortcuts app: **Solo**, **Show**, **Hide**,
 ```
 radio://add?url=https://stream.example.com/live&name=My%20Station
 radio://play?url=https://stream.example.com/live
+radio://update?pageUrl=https://example.com/live&url=https://cdn.example.com/new.m3u8
+radio://meta?pageUrl=https://example.com/live&referer=https://example.com&header=User-Agent:%20Radio
+radio://remove?pageUrl=https://example.com/live
 ```
+
+- `add` requires `url`; `name` is optional (defaults to the URL); `type`, `pageUrl`, `referer` optional. Re-adding with a known `pageUrl` updates that entry instead of duplicating.
+- `update`/`meta`/`remove` locate the stream by its `pageUrl`; `remove` also accepts `url` instead.
+- A malformed link (missing required parameter, non-`radio` scheme) is currently dropped silently — no alert, no log line to check.
 
 ## Browser Extension
 
-Detects audio/video streams on any webpage. Works with Chrome, Edge, Brave, Arc, Vivaldi, Firefox, and Safari.
+Detects audio/video streams on most webpages. Pages whose player builds audio in JavaScript (Web Audio / MSE blob players) are not detected yet — tracked in TODO.md. Works with Chrome, Edge, Brave, Arc, Vivaldi, Firefox, and Safari.
 
-**Chrome / Edge / Brave / Arc / Vivaldi:** In Radio settings, find Browser Extension and click Install next to your browser. Or manually load the `extension/` folder as an unpacked extension.
+**Chrome / Edge / Brave / Arc / Vivaldi:** In Radio settings, find Extensions and click Install next to your browser. Or manually load the `extension/` folder as an unpacked extension.
 
 **Firefox:** Open `about:debugging#/runtime/this-firefox`, click Load Temporary Add-on, select `extension/manifest.json`.
 
@@ -192,18 +199,45 @@ xcrun safari-web-extension-converter extension/ \
 
 | URL type | Local | AirPlay | Chromecast |
 |----------|:-----:|:-------:|:----------:|
-| Icecast / Shoutcast | yes | yes | yes |
+| Icecast / Shoutcast | yes | yes | not known to work — audio-only cast never proven on a device (TODO.md) |
 | <img src="https://www.google.com/s2/favicons?domain=youtube.com&sz=16" width="14" height="14"> YouTube video / live / channel | yes | yes | yes |
 | <img src="https://www.google.com/s2/favicons?domain=twitch.tv&sz=16" width="14" height="14"> Twitch channel / live | yes | yes | yes |
 | <img src="https://www.google.com/s2/favicons?domain=kick.com&sz=16" width="14" height="14"> Kick channel / live | yes | yes | yes |
 | HLS (.m3u8) | yes | yes | yes (via proxy) |
 | DASH (.mpd) | via streamlink | via streamlink | yes |
-| Direct media (.mp3, .mp4) | yes | yes | yes |
+| Direct media (.mp3, .mp4) | yes | yes | .mp4 yes; .mp3 never proven — audio-only (TODO.md) |
 | Google DAI streams | yes | yes | yes (via proxy) |
 
 ## Config
 
-Streams are stored in `~/.config/radio/streams.json`. You can edit this file directly — Radio picks up changes when you click Reload in settings.
+Streams are stored in `~/.config/radio/streams.json`. You can edit this file directly — Radio picks up changes when you click Reload in settings. But read the Known limits below before editing: a malformed value in the file is currently swallowed silently.
+
+## Known limits
+
+Stated plainly, as of this HEAD (verified against the code, 2026-12-29):
+
+- **A bad URL never reports "offline".** URL resolution falls back to handing your
+  original URL straight to the player as a last resort (`StreamProbe.swift` `resolve`
+  returns "audio/aac, live" for anything nothing else matched). So a dead link shows
+  as "playing" and reconnects on a loop — a failed player item reconnects
+  immediately when the stream has no source page, otherwise retries continue
+  every 8/20 s (30 s for proxied streams) — instead of failing; no reachable
+  code path can report a dead URL.
+- **Status messages are invisible.** "Failed", "Reconnecting...", "Stream offline"
+  are written to an internal status string that no screen reads. The visible
+  playback signals — the green waveform and the pause glyph on a stream's card —
+  flip on a play *request*, set before the URL is even resolved; they never
+  confirm audible audio.
+- **Editing streams.json can lose data.** If the file has any malformed value, the
+  load fails silently, the app starts with an empty list (and looks like a fresh
+  install), and the next in-app add/save overwrites your file with only the new
+  stream. Back the file up before hand-editing; if the list suddenly looks empty
+  after an edit, quit the app immediately and restore the backup.
+- **Dropped deep links are silent** — see URL scheme above.
+- **Hotkey slots ship empty** — each slot you want must be assigned in Settings
+  before it works (slots are independent); a key combo that macOS refuses is
+  only written to the app log (unified log, subsystem `ro.pom.radio`,
+  category `hotkeys`), while the settings row keeps showing it.
 
 > **Note on iCloud sync (removed in v4.5.4):** v4.5.3 shipped an experimental
 > iCloud Key-Value sync of the saved stream list. It was removed because the
@@ -214,6 +248,22 @@ Streams are stored in `~/.config/radio/streams.json`. You can edit this file dir
 > profile, and iCloud Key-Value is not reliably available to a non-sandboxed
 > Developer-ID app. Removing the feature restores a launchable app; stream
 > storage remains purely local in `streams.json`.
+
+## Uninstall
+
+Turn **Launch at Login** off in Radio's settings first (it unregisters the login
+item; a leftover entry otherwise lingers in System Settings → Login Items).
+Then delete the app — `brew uninstall --cask radio` or move
+`/Applications/Radio.app` to the Trash — and, to remove all remaining state:
+
+```
+rm -rf ~/.config/radio          # your stream list
+rm -rf ~/Library/Application\ Support/Radio   # installed browser-extension copies
+defaults delete ro.pom.radio    # preferences incl. hotkey bindings, volume
+```
+
+If you converted the extension for Safari, the separate
+`ro.pom.radio.extension` app it created is yours to delete the same way.
 
 ## Project structure
 
