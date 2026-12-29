@@ -2,15 +2,17 @@
 
 The iOS companion to the macOS Radio app (same repo, `ios/` directory). A
 lightweight native app that plays your saved radio / live streams and lets you
-cast to AirPlay and CarPlay.
+cast to AirPlay. (CarPlay: UI code is present but cannot launch today — see
+Known limits.)
 
 ## What plays in-app
 
 | Stream type | In-app playback |
 |-------------|-----------------|
 | Audio (Icecast/Shoutcast/MP3/AAC/direct) | ✅ AVPlayer |
-| Video / live direct URLs (`.mp4`, `.m3u8`, `.mpd`) | ✅ AVPlayer |
-| **Channel** whose page embeds a literal HLS/DASH manifest | ✅ AVPlayer (via `ChannelResolver` scrape) |
+| Video / live direct URLs (`.mp4`, `.m3u8`) | ✅ AVPlayer |
+| **Channel** whose page embeds a literal **HLS** manifest | ✅ AVPlayer (via `ChannelResolver` scrape) |
+| DASH (`.mpd`), any form | ❌ not supported — AVPlayer has no DASH playback (macOS gets it via streamlink) |
 | **Channel** — YouTube / Twitch / Kick live | ⚠️ **Open in Browser instead** |
 
 ## Channel streams: the honest story
@@ -34,6 +36,20 @@ That loads the channel's page in an `SFSafariViewController` so the user watches
 the live stream in Safari.
 
 ### Known limits (documented honestly)
+- **CarPlay never launches in any build.** `CarPlaySceneDelegate` /
+  `CarPlayAppDelegate` are wired for the CarPlay template app, but
+  `com.apple.developer.carplay-audio` is a restricted entitlement Apple has not
+  granted, so it is deliberately absent from the target (`project.yml` decision
+  comment). Until it is granted, the CarPlay list — and the Refresh affordance
+  added for it — are unreachable in the car.
+- **DASH (`.mpd`) does not play.** The resolver still *extracts* `.mpd`
+  candidates from pages (it types them as playable), but AVPlayer cannot decode
+  DASH and the URL is accepted without a probe — so a `.mpd` can be saved as
+  "verified" and fail at playback. Use an HLS (`.m3u8`) URL.
+- **Fixed timings, not configurable anywhere:** failure-retry backoff base 10 s
+  and refetch request timeouts of 5 s (URL verify) / 10 s (native page scrape)
+  — see `StreamRefetch.swift` (`defaultBackoffBase`, verify `timeoutInterval: 5`)
+  and `ChannelResolver.swift` (`timeoutInterval: 10`).
 - **YouTube / Twitch / Kick live streams do NOT play in-app.** Their streams
   are served from signed, DRM-protected URLs that change per request; they
   cannot be extracted reliably in pure Swift, and the pages do not embed literal
@@ -71,10 +87,26 @@ had one.
 
 ## Building
 
+This is a **build-it-yourself app**: there is no App Store listing, no TestFlight,
+no released build and no declared version (`project.yml` sets none; the generated
+`Info.plist` carries a `1.0` placeholder). Running it on a phone means cloning
+this repo, building with your own Apple ID, and installing via Xcode.
+
+Prerequisites the commands below do not install for you:
+
+- Homebrew + `brew install xcodegen` (XcodeGen generates `Radio.xcodeproj` from
+  `project.yml`; it is not declared anywhere else).
+- Edit `DEVELOPMENT_TEAM` in `project.yml` (it ships as the author's team ID) to
+  your own Apple Developer team ID — code signing and device registration are
+  yours.
+
 ```
 cd ios
 xcodegen generate --spec project.yml   # after first clone / after adding files
 xcodebuild -project Radio.xcodeproj -scheme Radio -destination 'generic/platform=iOS' build
 ```
 
-Tests: `xcodebuild test -project Radio.xcodeproj -scheme Radio -destination 'generic/platform=iOS'`.
+Tests:
+
+- Unit tests: `xcodebuild test -project Radio.xcodeproj -scheme Radio -destination 'generic/platform=iOS'` — the `Radio` scheme's test action runs `RadioTests` only.
+- The UI suite (`RadioUITests`) is wired to a separate scheme, `RadioUI`, on purpose (`project.yml` decision comment: those tests drive real network playback, so they must not fold into the unit run). Run it explicitly with `-scheme RadioUI` when you want it.
