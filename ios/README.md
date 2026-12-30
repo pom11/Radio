@@ -85,6 +85,19 @@ playable URL. Leave the field empty for a channel: its URL is the page, and it
 is recorded as such. QR/deep-link imports carry `pageUrl` when the macOS side
 had one.
 
+## The streams file: never silently lost
+
+Saved streams live in the app's Documents directory as `streams.json` (same
+JSON schema as macOS). If that file ever stops parsing, the app does NOT
+pretend to be a fresh install: the list shows a red caption saying what is
+wrong, the unreadable bytes stay on disk (and are moved aside as
+`streams.json.broken`, numbered `.2`, `.3`…, before any later save), and a
+failed save is reported too — nothing on disk changes silently.
+
+Fix the file by hand and tap the **Reload** toolbar button (the circular
+arrow, next to `+`): it re-reads `streams.json` in place — no relaunch. A
+fixed file makes the red caption disappear and the corrected list appear.
+
 ## Building
 
 This is a **build-it-yourself app**: there is no App Store listing, no TestFlight,
