@@ -250,6 +250,67 @@ Stated plainly, as of this HEAD (verified against the code, 2026-12-29):
 > Developer-ID app. Removing the feature restores a launchable app; stream
 > storage remains purely local in `streams.json`.
 
+## Release
+
+How a macOS version ships (this is how 4.5.6 was made). Run from the repo root on a
+Mac with Xcode installed. Prerequisites: a **Developer ID Application** certificate in
+your keychain, and a notarytool keychain profile storing your App Store Connect API
+credentials (created once via `xcrun notarytool store-credentials <profile-name>` with
+`--key`, `--key-id`, `--issuer` — do not pass `--team-id` for API keys).
+
+1. Bump **both** version keys in `Info.plist` (`CFBundleShortVersionString`,
+   `CFBundleVersion`) to the new version and commit.
+2. Build the app bundle (this compiles in release mode, assembles
+   `build/Radio.app` and ad-hoc signs it):
+   ```sh
+   make clean && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer make build
+   defaults read "$PWD/build/Radio.app/Contents/Info" CFBundleShortVersionString   # must print the new version
+   ```
+3. Re-sign with your Developer ID identity and the hardened runtime
+   (`<identity>` = the full `Developer ID Application: <your name> (<TEAMID>)`
+   string from `security find-identity -v -p codesigning`):
+   ```sh
+   codesign --force --options runtime --sign "<identity>" build/Radio.app
+   codesign -dv build/Radio.app   # shows flags=0x10000(runtime) + your TeamIdentifier
+   ```
+4. Notarize (zip keeps metadata that a plain archive drops; `<profile>` = your
+   keychain profile name):
+   ```sh
+   ditto -c -k --keepParent build/Radio.app build/Radio.zip
+   xcrun notarytool submit build/Radio.zip --keychain-profile <profile> --wait   # must end: status: Accepted
+   ```
+5. Staple the ticket onto the app and verify:
+   ```sh
+   xcrun stapler staple build/Radio.app
+   spctl -a -vv build/Radio.app   # must say: source=Notarized Developer ID
+   ```
+6. Build the DMG and publish **two copies** of the identical file — the cask URL
+   points at the version-free name, so both must exist in the release:
+   ```sh
+   hdiutil create -volname Radio -srcfolder build/Radio.app -ov -format UDZO build/Radio-<version>.dmg
+   cp build/Radio-<version>.dmg build/Radio.dmg
+   shasum -a 256 build/Radio-<version>.dmg   # the two files are byte-identical; one sha256 covers both
+   ```
+7. Tag, release, and point the cask at the new version:
+   ```sh
+   git tag v<version> && git push origin main v<version>
+   gh release create v<version> build/Radio-<version>.dmg build/Radio.dmg --title "Radio v<version>" --notes "..."
+   ```
+   Then in `pom11/homebrew-tap`, update `Casks/radio.rb` — only the `version` and
+   `sha256` lines change (the URL is built from `v#{version}`), check with `ruby -c`,
+   commit `Radio <version>` and push.
+8. Verify the chain end-to-end (read-only): download the released `Radio.dmg`,
+   `shasum -a 256` must equal the cask sha256; mount it
+   (`hdiutil attach -readonly -nobrowse Radio.dmg`) and on the mounted app run
+   `codesign --verify --deep --strict` (exit 0), `spctl -a -vvv -t install`
+   (`accepted / source=Notarized Developer ID`), `xcrun stapler validate` on the app.
+   Detach afterwards.
+
+Notes: the DMG wrapper itself is unsigned — that is normal; only the app inside is
+signed and notarized. Never run `codesign -dvv` / `stapler validate` against the
+`.dmg` itself; a UDZO image is never signed or stapled. Release artifacts stay out
+of git; they ship only via the GitHub release.
+
 ## Uninstall
 
 Turn **Launch at Login** off in Radio's settings first (it unregisters the login
