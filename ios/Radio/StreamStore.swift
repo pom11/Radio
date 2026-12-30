@@ -80,7 +80,7 @@ final class StreamStore: ObservableObject {
             hasPendingBrokenFile = true
             loadProblem = "streams.json could not be read as a stream list (\(error.localizedDescription)). " +
                 "The file is left untouched and will be kept aside as streams.json.broken before the next save. " +
-                "Fix the file and reopen Radio to recover it in place."
+                "Fix the file and tap Reload to recover it in place."
             log.error("load failed: \(error.localizedDescription, privacy: .public)")
         }
     }
