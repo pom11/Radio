@@ -73,21 +73,39 @@ struct ContentView: View {
     private var mainScene: some View {
         NavigationStack {
             List {
+                // streams.json trouble, stated instead of hidden (F18 iOS
+                // half): the store has kept the broken bytes and says so via
+                // `fileProblem`; this caption is the reader macOS got in
+                // MenuBarPopover. Reload re-reads the file, so a fixed
+                // streams.json recovers in place — no relaunch needed.
+                if StreamsListPolicy.showsFileProblem(fileProblem: store.fileProblem),
+                   let problem = store.fileProblem {
+                    Text(problem)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("fileProblemCaption")
+                        .listRowSeparator(.hidden)
+                }
+
                 if store.streams.isEmpty {
-                    // iOS 16-compatible empty state (ContentUnavailableView is iOS 17+)
-                    VStack(spacing: 8) {
-                        Image(systemName: "antenna.radiowaves.left.and.right")
-                            .font(.system(size: 40))
-                            .foregroundStyle(.secondary)
-                        Text("No Streams")
-                            .font(.headline)
-                        Text("Add one via a radio:// link, or tap + to enter it manually.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                    if StreamsListPolicy.showsEmptyState(streamsEmpty: true, fileProblem: store.fileProblem) {
+                        // iOS 16-compatible empty state (ContentUnavailableView is iOS 17+)
+                        VStack(spacing: 8) {
+                            Image(systemName: "antenna.radiowaves.left.and.right")
+                                .font(.system(size: 40))
+                                .foregroundStyle(.secondary)
+                            Text("No Streams")
+                                .font(.headline)
+                            Text("Add one via a radio:// link, or tap + to enter it manually.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 48)
+                        .listRowSeparator(.hidden)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 48)
-                    .listRowSeparator(.hidden)
                 } else {
                     ForEach(store.streams) { stream in
                         StreamRow(stream: stream, manager: manager) {
@@ -105,6 +123,19 @@ struct ContentView: View {
             }
             .navigationTitle("Radio")
             .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    // Re-read streams.json. With a fileProblem showing this is
+                    // the recovery path (fix the file on disk, tap Reload); it
+                    // is always mounted because a disk re-read is cheap and
+                    // never destructive — `load()` touches nothing.
+                    Button {
+                        store.load()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .accessibilityLabel("Reload streams")
+                    }
+                    .accessibilityIdentifier("reloadStreamsButton")
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         showAddSheet = true
