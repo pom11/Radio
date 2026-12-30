@@ -10,14 +10,20 @@ import Combine
 ///   1. Enable the CarPlay capability (com.apple.developer.carplay-audio) for
 ///      the app's App ID in the Apple Developer portal and produce a
 ///      provisioning profile that carries it.
-///   2. The entitlements file `Radio/Radio.entitlements` carries the key
-///      (referenced from project.yml as CODE_SIGN_ENTITLEMENTS).
+///   2. There is deliberately NO entitlements file and no
+///      CODE_SIGN_ENTITLEMENTS setting: project.yml records the build
+///      failure ("Entitlement com.apple.developer.carplay-audio not found
+///      and could not be included in profile") that the key causes without
+///      an Apple grant. Do not re-add either until step 1 is approved
+///      (project.yml decision comment, same rule).
 ///
 /// IMPORTANT: This code is gated purely by the system instantiating the scene.
 /// A non-provisioned build never gets a CarPlay scene (no entitlement, no head
 /// unit), so this file can be present and compile while the base app still
-/// launches normally. The base app is built with CODE_SIGNING_ALLOWED=NO, so it
-/// always runs unsigned on the simulator.
+/// launches normally. The base app ships with a real team and automatic
+/// signing — CODE_SIGNING_ALLOWED=NO was exactly the misconfiguration
+/// project.yml records as fixed: an unsigned executable launches on the
+/// simulator but fails on hardware.
 ///
 /// Driver-appropriate: the only UI is a Streams list; tapping a stream starts it
 /// in the app's single AVPlayer and surfaces CPNowPlayingTemplate for
