@@ -1,5 +1,6 @@
 import Foundation
 import os.log
+import RadioCore
 
 // Own private logger, same subsystem/category as StreamProbe.swift's (a second
 // file-scope `log` here satisfies the requirement without clashing with the

@@ -1,4 +1,5 @@
 import SwiftUI
+import RadioCore
 
 // MARK: - Card Style
 
@@ -60,6 +61,21 @@ struct PlayerControlCard: View {
                     .lineLimit(1)
                     .foregroundStyle(style == .overlay ? .white : .primary)
 
+                // F17: the status messages ("Failed", "Reconnecting (2/5)...",
+                // "Refresh failed", …) were written for years with zero
+                // readers. They show here now, in the menu window's Now
+                // Playing card — and only when they carry information the
+                // name line does not (StatusDisplay's rule).
+                if let status = StatusDisplay.line(statusText: player.statusText,
+                                                   streamName: player.currentStream?.name) {
+                    Text(status)
+                        .font(.caption2)
+                        .foregroundStyle(player.isPlaying
+                                         ? (style == .overlay ? Color.white.opacity(0.7) : Color.secondary)
+                                         : Color.orange)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Spacer(minLength: 4)
