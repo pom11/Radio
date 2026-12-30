@@ -6,6 +6,13 @@ private let log = Logger(subsystem: "ro.pom.radio.ios", category: "store")
 /// Persistence-backed store of saved streams. Ported from the macOS Radio app's
 /// StreamStore, with the storage location changed from `~/.config/radio` to the
 /// app's Documents directory (the iOS sandbox cannot write to ~/.config).
+///
+/// Persistence is hardened per the iOS twin of macOS audit F18 (PR #2's
+/// RadioCore StreamsFileStore): a broken `streams.json` surfaces a
+/// `loadProblem` instead of looking like a fresh install, the unreadable
+/// original is moved aside as `streams.json.broken` before any save may
+/// overwrite it, and every write goes through an explicit temp-file +
+/// replace whose failures land in `saveProblem` — never a silent `try?`.
 final class StreamStore: ObservableObject {
     @Published var streams: [Stream] = [] {
         didSet {
@@ -20,23 +27,28 @@ final class StreamStore: ObservableObject {
 
     static let shared = StreamStore()
 
-    // MARK: Streams-file problem surface (t_6e2c81b3)
+    // MARK: Streams-file problem surface
     //
-    // SURFACE ONLY at this commit — nothing sets these yet, which is exactly
-    // what the new StreamStoreTests pin as RED against main's behaviour.
-    // Main swallowed every read/write failure behind `try?`: a corrupt
-    // streams.json looked like a fresh install, the next save overwrote the
-    // user's only copy, and a failing write said nothing. The fix (next
-    // commit) sets:
+    // The three signals main's `try?` chain used to swallow:
     //
-    //   loadProblem — the file exists but could not be read as a stream list;
-    //   saveProblem — a save attempt failed and nothing on disk was changed;
+    //   loadProblem — streams.json exists but could not be read as a stream
+    //                 list; its bytes are untouched on disk, and the next
+    //                 save will move them aside before writing anything.
+    //   saveProblem — a save attempt failed; nothing on disk was changed.
     //   fileProblem — the one string for the UI: what is wrong with the file.
+    //
+    // Every one of them clears itself on the next successful load/save, so a
+    // fixed file + Reload reads back clean with no problem line.
 
     @Published private(set) var loadProblem: String?
     @Published private(set) var saveProblem: String?
 
     var fileProblem: String? { loadProblem ?? saveProblem }
+
+    /// Set when a load found a file it could not use. Promises only what its
+    /// name says: those bytes still exist (in place until the next save moves
+    /// them aside, in a `.broken` file afterwards).
+    private var hasPendingBrokenFile = false
 
     /// Documents directory of the app sandbox. The stream list lives here as
     /// `streams.json` (same JSON schema as the macOS app).
@@ -48,21 +60,127 @@ final class StreamStore: ObservableObject {
         load()
     }
 
+    /// Never throws: every failure mode of a real read is reported via
+    /// `loadProblem` instead of vanishing behind `try?` (F18's iOS twin).
     func load() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let decoded = try? JSONDecoder().decode([Stream].self, from: data) else { return }
-        streams = decoded
+        // Checked up front, NOT by pattern-matching the read error: a missing
+        // file does not reliably surface as CocoaError.fileNoSuchFile (same
+        // finding as the macOS port, verified against the real errors), and
+        // misclassifying it would report a brand-new install as broken.
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            loadProblem = nil
+            hasPendingBrokenFile = false
+            return
+        }
+        do {
+            streams = try Self.readStreams(from: fileURL) ?? []
+            loadProblem = nil
+            hasPendingBrokenFile = false
+        } catch {
+            hasPendingBrokenFile = true
+            loadProblem = "streams.json could not be read as a stream list (\(error.localizedDescription)). " +
+                "The file is left untouched and will be kept aside as streams.json.broken before the next save. " +
+                "Fix the file and reopen Radio to recover it in place."
+            log.error("load failed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
+    /// Write synchronously: the stream list is tiny (~KB) and this removes a
+    /// real data-loss race where two rapid detaches could write out of order,
+    /// leaving an older (stale) list on disk. A blocking write on the main
+    /// thread is fine at this scale and far safer than a detached write.
+    ///
+    /// The never-lose rules, in order:
+    ///  1. An unreadable original is preserved FIRST (moved aside as
+    ///     `streams.json.broken`, numbered ladder, never clobbering an older
+    ///     broken file). If preserving it fails, nothing is written.
+    ///  2. Before creating a missing file, the path is freshly re-read: a read
+    ///     that ERRORS means an unreadable streams.json we must not clobber,
+    ///     so the save aborts into `saveProblem` instead of writing blind. A
+    ///     file that appeared mid-flight wins over in-memory rows.
+    ///  3. The write itself is temp-file + replace (see `writeAtomically`).
     func save() {
-        // Write synchronously: the stream list is tiny (~KB) and this removes a
-        // real data-loss race where two rapid detaches could write out of order,
-        // leaving an older (stale) list on disk. A blocking write on the main
-        // thread is fine at this scale and far safer than a detached write.
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(streams) else { return }
-        try? data.write(to: fileURL)
+        do {
+            if hasPendingBrokenFile {
+                if FileManager.default.fileExists(atPath: fileURL.path) {
+                    try Self.preserveBrokenFile(from: fileURL)
+                }
+                hasPendingBrokenFile = false
+            }
+            if !FileManager.default.fileExists(atPath: fileURL.path) {
+                if let fresh = try Self.readStreams(from: fileURL) {
+                    streams = fresh   // a file appeared mid-flight: the disk wins
+                }
+            }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try Self.writeAtomically(try encoder.encode(streams), to: fileURL)
+            // A save that completed every never-lose step leaves no open
+            // file problem: the broken original (if there was one) is
+            // preserved, and what stands at fileURL now is readable bytes.
+            loadProblem = nil
+            saveProblem = nil
+        } catch {
+            saveProblem = "Radio could not save the stream list to streams.json (\(error.localizedDescription)). Nothing on disk was changed."
+            log.error("save failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Read the file as a stream list. A missing file is the documented nil
+    /// case; every caller gates on `fileExists` first, so this is only the
+    /// backstop for a read racing a delete. VERIFIED against the real
+    /// sandbox errors: a missing file surfaces as Code=260
+    /// (`.fileReadNoSuchFile`, POSIX ENOENT wrapped), not the raw
+    /// `.fileNoSuchFile` (Code 4) — both spellings are treated as "not
+    /// there"; any OTHER error is a genuinely unreadable file and is the
+    /// caller's to report, never to treat as empty.
+    private static func readStreams(from url: URL) throws -> [Stream]? {
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch let error as CocoaError
+            where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return nil
+        }
+        return try JSONDecoder().decode([Stream].self, from: data)
+    }
+
+    /// Move the unreadable original aside as `streams.json.broken`. If that
+    /// name is taken (an earlier incident already), take `.broken.2`,
+    /// `.broken.3`… — an older broken file is never overwritten.
+    private static func preserveBrokenFile(from url: URL) throws {
+        let dir = url.deletingLastPathComponent()
+        let base = url.lastPathComponent + ".broken"
+        var candidate = dir.appendingPathComponent(base)
+        var n = 2
+        while FileManager.default.fileExists(atPath: candidate.path) {
+            candidate = dir.appendingPathComponent("\(base).\(n)")
+            n += 1
+        }
+        try FileManager.default.moveItem(at: url, to: candidate)
+    }
+
+    /// Write to a sibling temp file, then replace the destination — a crash
+    /// mid-write can never leave a half-written streams.json, only the
+    /// previous whole one. A temp file never survives this call, whichever
+    /// way it ends.
+    private static func writeAtomically(_ data: Data, to url: URL) throws {
+        let tmp = url.deletingLastPathComponent()
+            .appendingPathComponent(".\(url.lastPathComponent).radio-tmp")
+        do {
+            // A leftover under this name can only be ours (no other writer
+            // uses it; user data does not start with a dot here).
+            try? FileManager.default.removeItem(at: tmp)
+            try data.write(to: tmp)
+            if FileManager.default.fileExists(atPath: url.path) {
+                _ = try FileManager.default.replaceItemAt(url, withItemAt: tmp)
+            } else {
+                try FileManager.default.moveItem(at: tmp, to: url)
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: tmp)
+            throw error
+        }
     }
 
     /// Append a stream, persisting synchronously (see `save`).

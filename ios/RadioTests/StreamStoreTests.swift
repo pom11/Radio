@@ -245,11 +245,10 @@ final class StreamStoreTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: tempDir.path),
                        ["streams.json"], "no temp file may survive a save")
 
-        // A path whose would-be parent is a regular file can never be written.
-        var blocker = tempDir.appendingPathComponent("blocker")
+        // A destination whose PARENT is a regular file can never be written.
+        let blocker = tempDir.appendingPathComponent("blocker")
         try Data("not a directory".utf8).write(to: blocker)
-        blocker.appendPathExtension("json")   // blocker.json whose parent 'blocker' is a file
-        let blocked = StreamStore(fileURL: blocker)
+        let blocked = StreamStore(fileURL: blocker.appendingPathComponent("streams.json"))
         blocked.streams.append(Stream(name: "Ghost", url: "https://example.com/g.mp3"))
 
         blocked.save()   // must fail, must not crash, must not stay silent
