@@ -210,29 +210,30 @@ xcrun safari-web-extension-converter extension/ \
 
 ## Config
 
-Streams are stored in `~/.config/radio/streams.json`. You can edit this file directly — Radio picks up changes when you click Reload in settings. But read the Known limits below before editing: a malformed value in the file is currently swallowed silently.
+Streams are stored in `~/.config/radio/streams.json`. You can edit this file directly — Radio picks up changes when you click Reload in settings. If the file ever stops parsing, the app starts empty with a red warning in the menu window instead of silently losing data — see Known limits below.
 
 ## Known limits
 
 Stated plainly, as of this HEAD (verified against the code, 2026-12-29):
 
-- **A bad URL never reports "offline".** URL resolution falls back to handing your
-  original URL straight to the player as a last resort (`StreamProbe.swift` `resolve`
-  returns "audio/aac, live" for anything nothing else matched). So a dead link shows
-  as "playing" and reconnects on a loop — a failed player item reconnects
-  immediately when the stream has no source page, otherwise retries continue
-  every 8/20 s (30 s for proxied streams) — instead of failing; no reachable
-  code path can report a dead URL.
-- **Status messages are invisible.** "Failed", "Reconnecting...", "Stream offline"
-  are written to an internal status string that no screen reads. The visible
-  playback signals — the green waveform and the pause glyph on a stream's card —
-  flip on a play *request*, set before the URL is even resolved; they never
-  confirm audible audio.
-- **Editing streams.json can lose data.** If the file has any malformed value, the
-  load fails silently, the app starts with an empty list (and looks like a fresh
-  install), and the next in-app add/save overwrites your file with only the new
-  stream. Back the file up before hand-editing; if the list suddenly looks empty
-  after an edit, quit the app immediately and restore the backup.
+- **Failure has a visible end.** Resolution claims success only when a probe
+  actually saw the address answer, so a dead link reports
+  `Failed — press play to retry` instead of pretending to play. Reconnects are
+  capped: 5 attempts, waits growing 8 → 16 → 32 → 64 → 120 s (base 20 s when
+  stalled, 30 s for proxied streams), then the player stops for good —
+  `Stopped after 5 reconnects — press play to retry` — until you press play,
+  which starts a full fresh attempt (re-resolution included).
+- **Status lines, not just a green light.** `Connecting…`,
+  `Reconnecting (2/5)…`, `Failed`, `Stream offline`, refresh messages —
+  whatever the player reports renders on the Now Playing card in the menu
+  window (orange while not playing). The green waveform still flips on a play
+  *request*; the status line is the part that reflects what actually happened.
+- **A broken streams.json cannot be lost.** If the file stops parsing, the app
+  starts with an empty list AND a red problem line in the menu window; the
+  unreadable file is left exactly where it is — fix it and press Reload. Only
+  when a save would otherwise overwrite it is it first kept aside as
+  `streams.json.broken` (numbered `.2`, `.3`… — an older one is never
+  overwritten), and every write is atomic.
 - **Dropped deep links are silent** — see URL scheme above.
 - **Hotkey slots ship empty** — each slot you want must be assigned in Settings
   before it works (slots are independent); a key combo that macOS refuses is
