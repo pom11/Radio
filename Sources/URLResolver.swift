@@ -3,20 +3,12 @@ import RadioCore
 
 // MARK: - Probe Results
 
+// ResolveResult now lives in RadioCore/ResolveResult.swift (testable).
+
 struct ProbeResult: Decodable {
     let type: String
     let title: String
     let is_live: Bool
-}
-
-struct ResolveResult: Decodable {
-    let url: String
-    let cast_url: String?
-    let content_type: String
-    let is_live: Bool
-    let format: String
-    let title: String?
-    let youtube_id: String?
 }
 
 // MARK: - URL Resolver

@@ -806,14 +806,16 @@ enum StreamProbe {
             }
         }
 
-        // Direct audio streams
+        // Direct audio streams: only "resolved" when the probe saw the
+        // address answer. A probe failure used to fall back to a fabricated
+        // "audio/aac, live" result — now we fall through to the remaining
+        // chains, and only an answering probe or an explicit manifest
+        // returns success (F16: the resolver must be able to fail).
         if isDirectStream(url) && type == "audio" {
-            let probe = await httpProbeResolve(url)
-            let ct = probe?.contentType ?? "audio/aac"
-            let title = probe?.title ?? ""
-            return ResolveResult(url: url, cast_url: url, content_type: ct,
-                                  is_live: true, format: "http", title: title,
-                                  youtube_id: nil)
+            if let result = await directProbeResult(url) {
+                return result
+            }
+            log.debug("direct probe failed for \(url); continuing resolution chain")
         }
 
         // Direct HLS
@@ -872,9 +874,26 @@ enum StreamProbe {
             return scraped
         }
 
-        // Last resort: return as-is
-        return ResolveResult(url: url, cast_url: url, content_type: "audio/aac",
-                              is_live: true, format: "http", title: nil,
-                              youtube_id: nil)
+        // Last resort: the address itself, but ONLY if a probe actually
+        // observed it answering (F16). A dead URL now really resolves to
+        // nil — the failure StreamPlayer.play/reconnect already handle —
+        // instead of being handed to the player typed "audio/aac, live"
+        // and retried forever. (Cost on a dead address: the probe's own
+        // 5 s timeout, twice at most in this resolve() call.)
+        if let result = await directProbeResult(url) {
+            return result
+        }
+        return nil
+    }
+
+    /// Direct-playable result for `url`, only if the raw probe answers with
+    /// headers. The decision itself (facts in → result or nil) is the pure,
+    /// tested `StreamResolution.directPlayableResult`.
+    private static func directProbeResult(_ url: String) async -> ResolveResult? {
+        let probe = await httpProbeResolve(url)
+        return StreamResolution.directPlayableResult(
+            url: url,
+            probe: probe.map { StreamProbeFacts(contentType: $0.contentType, title: $0.title) }
+        )
     }
 }

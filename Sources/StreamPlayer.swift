@@ -81,6 +81,21 @@ final class StreamPlayer: NSObject, ObservableObject {
     private var headerProxy: HeaderProxy?
     private var useHeaderProxyFallback: Bool = false
 
+    // MARK: - Bounded reconnect (F16)
+    //
+    // A dead address used to be retried forever at fixed 8/20 s (30 s
+    // proxied), reusing a bogus cached resolve result. Reconnects now go
+    // through ReconnectPolicy: capped attempts, growing waits, and a real
+    // stopped state (needsFreshPlay) that stays put until the user starts
+    // playback again.
+
+    let reconnectPolicy = ReconnectPolicy()
+    private var reconnectAttempt = 0
+    /// True when the player is in a terminal stopped/failed state: the next
+    /// play/pause press must start a FULL fresh playback (re-resolve), not
+    /// resume the dead AVPlayer.
+    private var needsFreshPlay = false
+
     override init() {
         super.init()
         let defaults = UserDefaults.standard
@@ -102,6 +117,8 @@ final class StreamPlayer: NSObject, ObservableObject {
         log.info("play() called: \(stream.name) url=\(stream.url) type=\(stream.type.rawValue)")
         stop()
         currentStream = stream
+        reconnectAttempt = 0
+        needsFreshPlay = false
         let savedVolume = UserDefaults.standard.object(forKey: "playerVolume_\(stream.url)") as? Float
         if let saved = savedVolume {
             volume = saved
@@ -116,17 +133,19 @@ final class StreamPlayer: NSObject, ObservableObject {
             guard !Task.isCancelled else { return }
 
             guard let result else {
-                self.statusText = stream.type == .channel ? "Offline" : "Failed"
                 self.isPlaying = false
+                self.needsFreshPlay = true
+                // F17: this state is now VISIBLE (PlayerControlCard shows the
+                // status line) and STAYS visible — the old 3 s auto-stop
+                // erased the evidence of a failed play before anyone could
+                // read it. The card's play button starts a fresh attempt.
+                self.statusText = stream.type == .channel
+                    ? "Offline — press play to retry"
+                    : "Failed — press play to retry"
                 // The stream URL could not be resolved — if it has a source page, try
                 // to refetch a fresh URL from it.
                 if stream.pageUrl != nil {
                     _ = self.refreshFromSource(stream, manual: false)
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                    if self?.statusText == "Offline" || self?.statusText == "Failed" {
-                        self?.stop()
-                    }
                 }
                 return
             }
@@ -163,6 +182,7 @@ final class StreamPlayer: NSObject, ObservableObject {
         guard let url = URL(string: result.url) else {
             statusText = "Invalid URL"
             isPlaying = false
+            needsFreshPlay = true
             return
         }
 
@@ -263,6 +283,8 @@ final class StreamPlayer: NSObject, ObservableObject {
         currentStream = nil
         isPlaying = false
         lastResolveResult = nil
+        reconnectAttempt = 0
+        needsFreshPlay = false
         statusText = ""
     }
 
@@ -278,6 +300,11 @@ final class StreamPlayer: NSObject, ObservableObject {
         if isPlaying {
             avPlayer?.pause()
             isPlaying = false
+        } else if needsFreshPlay, let stream = currentStream {
+            // Stopped after a failure or an exhausted reconnect run: resume
+            // would re-seek a dead item — start a full fresh playback instead
+            // (play() resets the reconnect budget).
+            play(stream)
         } else {
             avPlayer?.seek(to: .positiveInfinity)
             avPlayer?.play()
@@ -400,7 +427,7 @@ final class StreamPlayer: NSObject, ObservableObject {
             // non-literal-manifest URLs (.php proxies from a rotated server
             // list) also require the resolved URL to verify as a live stream,
             // so a dead proxy never clobbers a working saved URL either.
-            let literalManifest = result.url.contains(".m3u8") || result.url.contains(".mpd")
+            let literalManifest = StreamResolution.isLiteralHLSManifest(result.url)
             let verified: Bool
             if literalManifest {
                 verified = true
@@ -451,15 +478,19 @@ final class StreamPlayer: NSObject, ObservableObject {
     }
 
     /// Route a playback failure: if the stream has a source page, auto-refresh from it;
-    /// otherwise fall back to the plain reconnect path.
+    /// otherwise fall back to the bounded reconnect path. Routed through
+    /// scheduleReconnect (never reconnect() directly) so EVERY reconnect attempt
+    /// consumes the policy budget — the .failed chain used to loop
+    /// handlePlaybackFailure → reconnect → startPlayback → .failed with no delay
+    /// and no cap at all.
     private func handlePlaybackFailure() {
         guard let stream = currentStream, stream.pageUrl != nil else {
-            reconnect()
+            scheduleReconnect(base: reconnectPolicy.baseDelay)
             return
         }
         let started = refreshFromSource(stream, manual: false)
         if !started {
-            reconnect()
+            scheduleReconnect(base: reconnectPolicy.baseDelay)
         }
     }
 
@@ -517,16 +548,19 @@ final class StreamPlayer: NSObject, ObservableObject {
                         // Proxied streams on flaky CDNs: nudge rate every 3s to
                         // help AVPlayer resume. Full reconnect only after 30s.
                         self.startNudging()
-                        self.scheduleReconnect(delay: 30)
+                        self.scheduleReconnect(base: 30)
                     } else {
-                        let delay: TimeInterval = (status == .paused) ? 8 : 20
-                        self.scheduleReconnect(delay: delay)
+                        let base: TimeInterval = (status == .paused) ? 8 : 20
+                        self.scheduleReconnect(base: base)
                     }
                 case .playing:
                     self.reconnectTask?.cancel()
                     self.reconnectTask = nil
                     self.nudgeTask?.cancel()
                     self.nudgeTask = nil
+                    // Confirmed playback — the reconnect budget starts over.
+                    self.reconnectAttempt = 0
+                    self.needsFreshPlay = false
                 default:
                     break
                 }
@@ -548,8 +582,16 @@ final class StreamPlayer: NSObject, ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: task)
     }
 
-    private func scheduleReconnect(delay: TimeInterval) {
+    /// Schedule the next reconnect through the bounded policy (F16):
+    /// attempt N waits base×multiplier^(N-1) (capped); when the budget is
+    /// exhausted, the player enters its stopped state instead of scheduling
+    /// anything further.
+    private func scheduleReconnect(base: TimeInterval) {
         reconnectTask?.cancel()
+        guard let delay = reconnectPolicy.delay(forAttempt: reconnectAttempt + 1, base: base) else {
+            giveUpReconnecting()
+            return
+        }
         let task = DispatchWorkItem { [weak self] in
             guard let self, self.isPlaying,
                   self.avPlayer?.timeControlStatus != .playing else { return }
@@ -559,15 +601,43 @@ final class StreamPlayer: NSObject, ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: task)
     }
 
+    /// Terminal stopped state of a reconnect run: no timers left running,
+    /// nothing rescheduled, card stays visible with an actionable status.
+    /// The user restarts with a explicit play (which re-resolves from zero).
+    private func giveUpReconnecting() {
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        nudgeTask?.cancel()
+        nudgeTask = nil
+        cancellables.removeAll()
+        avPlayer?.pause()
+        avPlayer?.replaceCurrentItem(with: nil)
+        avPlayer = nil
+        headerProxy?.stop()
+        headerProxy = nil
+        useHeaderProxyFallback = false
+        lastResolveResult = nil
+        isPlaying = false
+        needsFreshPlay = true
+        let attempts = reconnectPolicy.maxAttempts
+        statusText = "Stopped after \(attempts) reconnects — press play to retry"
+        log.error("reconnect budget exhausted (\(attempts) attempts); waiting for user to start again")
+    }
+
     private func reconnect() {
         guard let stream = currentStream else { return }
+        reconnectAttempt += 1
+        guard !reconnectPolicy.isExhausted(attempt: reconnectAttempt) else {
+            giveUpReconnecting()
+            return
+        }
         playTask?.cancel()
         reconnectTask?.cancel()
         cancellables.removeAll()
         avPlayer?.pause()
         avPlayer = nil
 
-        statusText = "Reconnecting..."
+        statusText = "Reconnecting (\(reconnectAttempt)/\(reconnectPolicy.maxAttempts))..."
 
         // Reuse cached resolve result first (avoids expensive yt-dlp call)
         if let cached = lastResolveResult {
@@ -579,8 +649,9 @@ final class StreamPlayer: NSObject, ObservableObject {
             let result = await URLResolver.resolve(stream.url, type: stream.type, pageUrl: stream.pageUrl)
             guard !Task.isCancelled else { return }
             guard let result else {
-                self.statusText = "Stream offline"
                 self.isPlaying = false
+                self.needsFreshPlay = true
+                self.statusText = "Stream offline — press play to retry"
                 // Source page still up? Refetch a fresh URL from it.
                 if stream.pageUrl != nil {
                     _ = self.refreshFromSource(stream, manual: false)
