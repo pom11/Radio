@@ -117,4 +117,147 @@ final class StreamStoreTests: XCTestCase {
         XCTAssertEqual(handler.handle(string: "complete garbage"), .ignored)
         XCTAssertEqual(store.streams.count, 0)
     }
+
+    // MARK: - streams.json trouble is surfaced, never swallowed (t_6e2c81b3)
+    //
+    // iOS twin of the macOS F18 fix (PR #2's RadioCore StreamsFileStore).
+    // Before: a hand-edited streams.json with any malformed value was swallowed
+    // by load()'s `try?` — the app came up with an empty list and looked like a
+    // fresh install — and the next in-app add wrote over the user's file with
+    // only the new stream. The three-part contract these tests hold:
+    //
+    //   1. a load error is surfaced (loadProblem), not swallowed into [].
+    //   2. an unreadable file is never overwritten: the next save moves it
+    //      aside FIRST as streams.json.broken (numbered ladder; an existing
+    //      .broken file is never overwritten).
+    //   3. save() goes through the explicit temp-file + replace path and a
+    //      failing write is REPORTED (saveProblem) instead of hidden behind
+    //      the bare `try? data.write(to:)` — and no temp file may survive
+    //      either outcome. (Why not an inode check: Foundation's default
+    //      `write(to:)` is already temp+rename, so inode identity is
+    //      false-green on main; the honest red gap for 3 is the swallowed
+    //      error surface.)
+    //
+    // No fakes anywhere: each test drives the real read / real write on a real
+    // temp directory, because the bug lived in what the real reader and the
+    // real writer do with errors.
+
+    private var streamsFile: URL {
+        tempDir.appendingPathComponent("streams.json")
+    }
+
+    /// Where a preserved unreadable original lands: `streams.json.broken`, then
+    /// `streams.json.broken.2`, `.3` … for repeat incidents.
+    private func brokenFile(_ incident: Int? = nil) -> URL {
+        let suffix = incident.map { ".broken.\($0)" } ?? ".broken"
+        return tempDir.appendingPathComponent("streams.json\(suffix)")
+    }
+
+    /// 1. A corrupt file must not look like a fresh install — the load error
+    ///    has to surface. And load() itself touches nothing: the user can
+    ///    still fix streams.json in place and Reload it back.
+    func testUnreadableFileSurfacesLoadProblemInsteadOfEmptyList() throws {
+        let corrupt = "{ \"streams\": [ "   // a hand-edit truncated mid-file
+        try Data(corrupt.utf8).write(to: streamsFile)
+
+        let store = StreamStore(fileURL: streamsFile)
+
+        XCTAssertTrue(store.streams.isEmpty)
+        XCTAssertNotNil(store.loadProblem,
+                        "a broken file must never look like a fresh install — the load error has to surface")
+        XCTAssertEqual(store.fileProblem, store.loadProblem)
+        XCTAssertEqual(try String(contentsOf: streamsFile, encoding: .utf8), corrupt,
+                       "load() must leave the broken bytes exactly where they are")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: brokenFile().path),
+                       "load() alone must not move anything aside yet")
+        XCTAssertNil(store.saveProblem, "nothing was saved; nothing may be reported about a save")
+    }
+
+    /// A missing file is NOT an error — a fresh install must stay silent.
+    func testMissingFileLoadsEmptyWithoutAnyProblem() {
+        let store = StreamStore(fileURL: streamsFile)
+        XCTAssertTrue(store.streams.isEmpty)
+        XCTAssertNil(store.loadProblem)
+        XCTAssertNil(store.fileProblem)
+    }
+
+    /// Once the store is healthy again (bad file moved aside, fresh write
+    /// succeeded), every problem flag must read nil — a surfaced problem must
+    /// be able to go away.
+    func testProblemFlagsClearOnceTheStoreIsHealthy() throws {
+        try Data("{ broken".utf8).write(to: streamsFile)
+        let store = StreamStore(fileURL: streamsFile)
+        XCTAssertNotNil(store.loadProblem)
+
+        store.add(name: "One", url: "https://example.com/one.mp3")   // moves the bad file aside, writes fresh
+
+        XCTAssertNil(store.loadProblem)
+        XCTAssertNil(store.fileProblem)
+        XCTAssertNil(store.saveProblem)
+    }
+
+    /// 2. An unreadable file survives the next save as streams.json.broken,
+    ///    and the freshly written list is readable in its place.
+    func testSaveMovesAnUnreadableFileAsideBeforeOverwritingIt() throws {
+        let corrupt = "{ \"streams\": [ "
+        try Data(corrupt.utf8).write(to: streamsFile)
+
+        let store = StreamStore(fileURL: streamsFile)
+        store.add(name: "Fresh", url: "https://example.com/fresh.mp3")
+
+        let preserved = try String(contentsOf: brokenFile(), encoding: .utf8)
+        XCTAssertEqual(preserved, corrupt,
+                       "the user's only copy of the old list must survive the next save")
+
+        let reread = StreamStore(fileURL: streamsFile)
+        XCTAssertEqual(reread.streams.map(\.name), ["Fresh"])
+        XCTAssertNil(reread.loadProblem)
+    }
+
+    /// 2b. A second incident must not destroy the first one's evidence: the
+    ///     numbered `.broken.N` ladder keeps every unreadable file ever seen.
+    func testSecondUnreadableFileNeverOverwritesTheFirstBrokenOne() throws {
+        let firstCorrupt = "{ first hand-edit"
+        try Data(firstCorrupt.utf8).write(to: streamsFile)
+        StreamStore(fileURL: streamsFile).add(name: "One", url: "https://example.com/one.mp3")
+
+        // Simulate the next bad hand-edit landing on the now-valid file.
+        let secondCorrupt = "[ second hand-edit"
+        try Data(secondCorrupt.utf8).write(to: streamsFile)
+        StreamStore(fileURL: streamsFile).add(name: "Two", url: "https://example.com/two.mp3")
+
+        XCTAssertEqual(try String(contentsOf: brokenFile(), encoding: .utf8), firstCorrupt,
+                       "the first broken file must not be overwritten")
+        XCTAssertEqual(try String(contentsOf: brokenFile(2), encoding: .utf8), secondCorrupt,
+                       "the second broken file must be preserved under a new name")
+    }
+
+    /// 3. A save that cannot complete must report it — main's bare
+    ///    `try? data.write(to:)` hid this exact failure. The destination's
+    ///    parent is made a regular file so the real write must fail (ENOTDIR).
+    ///    And no temp file may survive the attempt.
+    func testFailingSaveIsReportedNotSwallowed() throws {
+        // Control: a real, writable destination saves clean, no flags set,
+        // and no temp file survives.
+        let store = StreamStore(fileURL: streamsFile)
+        store.add(name: "One", url: "https://example.com/one.mp3")
+        XCTAssertNil(store.saveProblem)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: tempDir.path),
+                       ["streams.json"], "no temp file may survive a save")
+
+        // A path whose would-be parent is a regular file can never be written.
+        var blocker = tempDir.appendingPathComponent("blocker")
+        try Data("not a directory".utf8).write(to: blocker)
+        blocker.appendPathExtension("json")   // blocker.json whose parent 'blocker' is a file
+        let blocked = StreamStore(fileURL: blocker)
+        blocked.streams.append(Stream(name: "Ghost", url: "https://example.com/g.mp3"))
+
+        blocked.save()   // must fail, must not crash, must not stay silent
+
+        XCTAssertNotNil(blocked.saveProblem,
+                        "a failed write must surface (main's bare try? write hid it)")
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: tempDir.path)),
+                       Set(["streams.json", "blocker"]),
+                       "a temp file must never survive a failed save")
+    }
 }
