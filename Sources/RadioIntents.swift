@@ -1,4 +1,5 @@
 import AppIntents
+import RadioCore
 
 // Shared store used by both the app UI and intents
 nonisolated(unsafe) let sharedStore = StreamStore()

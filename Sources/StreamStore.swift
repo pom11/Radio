@@ -1,76 +1,10 @@
 import Foundation
 import CoreSpotlight
+import RadioCore
 
-enum StreamType: String, Codable {
-    case audio
-    case video
-    case channel
-}
-
-enum StreamPlatform: String, CaseIterable {
-    case youtube
-    case twitch
-    case kick
-    case other
-
-    var label: String {
-        switch self {
-        case .youtube: return "YouTube"
-        case .twitch: return "Twitch"
-        case .kick: return "Kick"
-        case .other: return "Channels"
-        }
-    }
-
-    var faviconDomain: String? {
-        switch self {
-        case .youtube: return "youtube.com"
-        case .twitch: return "twitch.tv"
-        case .kick: return "kick.com"
-        case .other: return nil
-        }
-    }
-}
-
-struct Stream: Identifiable, Codable, Equatable {
-    var id: UUID
-    var name: String
-    var url: String
-    var type: StreamType
-    var pageUrl: String?
-    var referer: String?
-    var headers: [String: String]?
-
-    init(id: UUID = UUID(), name: String, url: String, type: StreamType = .audio, pageUrl: String? = nil, referer: String? = nil, headers: [String: String]? = nil) {
-        self.id = id
-        self.name = name
-        self.url = url
-        self.type = type
-        self.pageUrl = pageUrl
-        self.referer = referer
-        self.headers = headers
-    }
-
-    // Backward-compatible decoding
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(UUID.self, forKey: .id)
-        name = try container.decode(String.self, forKey: .name)
-        url = try container.decode(String.self, forKey: .url)
-        type = try container.decodeIfPresent(StreamType.self, forKey: .type) ?? .audio
-        pageUrl = try container.decodeIfPresent(String.self, forKey: .pageUrl)
-        referer = try container.decodeIfPresent(String.self, forKey: .referer)
-        headers = try container.decodeIfPresent([String: String].self, forKey: .headers)
-    }
-
-    var platform: StreamPlatform {
-        let lower = url.lowercased()
-        if lower.contains("youtube.com") || lower.contains("youtu.be") { return .youtube }
-        if lower.contains("twitch.tv") { return .twitch }
-        if lower.contains("kick.com") { return .kick }
-        return .other
-    }
-}
+// StreamType / StreamPlatform / Stream now live in RadioCore/StreamModel.swift
+// — the on-disk contract of streams.json, shared with the testable
+// StreamsFileStore. This file is only the ObservableObject app surface.
 
 final class StreamStore: ObservableObject {
     @Published var streams: [Stream] = [] {
@@ -92,33 +26,45 @@ final class StreamStore: ObservableObject {
     private(set) var kickChannels: [Stream] = []
     private(set) var otherChannels: [Stream] = []
 
-    private let fileURL: URL
+    /// Non-nil when streams.json could not be used (or a save was refused).
+    /// The UI must show it — before, these failures were invisible and the
+    /// next save silently clobbered the user's file (audit 2026-12-28 F18).
+    /// The exact bytes are still on disk: either in place (fixable, press
+    /// Reload) or already preserved as streams.json.broken.
+    @Published private(set) var fileProblem: String?
+
+    private let fileStore: StreamsFileStore
 
     init() {
         let configDir = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".config/radio")
-        fileURL = configDir.appendingPathComponent("streams.json")
+        fileStore = StreamsFileStore(fileURL: configDir.appendingPathComponent("streams.json"))
 
         try? FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
         load()
     }
 
     func load() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let decoded = try? JSONDecoder().decode([Stream].self, from: data) else { return }
-        streams = decoded
-        StreamStore.indexForSpotlight(decoded)
+        let result = fileStore.load()
+        fileProblem = result.problem
+        guard result.problem == nil else { return }
+        streams = result.streams
+        StreamStore.indexForSpotlight(result.streams)
     }
 
     func save() {
-        let snapshot = streams
-        let url = fileURL
-        Task.detached {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            guard let data = try? encoder.encode(snapshot) else { return }
-            try? data.write(to: url)
-            Self.indexForSpotlight(snapshot)
+        // Synchronous + atomic, per the iOS port's own comment
+        // (ios/Radio/StreamStore.swift: "a real data-loss race where two rapid
+        // detaches could write out of order"): the list is tiny (~KB), a
+        // detached non-atomic write was strictly worse. A broken original is
+        // preserved as streams.json.broken before anything is written; if that
+        // preservation fails, nothing is overwritten and fileProblem says so.
+        do {
+            try fileStore.save(streams)
+            fileProblem = nil
+            StreamStore.indexForSpotlight(streams)
+        } catch {
+            fileProblem = "streams.json was NOT modified: \(error.localizedDescription)"
         }
     }
 

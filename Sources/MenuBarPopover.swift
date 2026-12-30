@@ -1,4 +1,5 @@
 import SwiftUI
+import RadioCore
 
 // MARK: - Platform Favicon
 
@@ -49,6 +50,19 @@ struct MenuBarPopover: View {
                     }
 
                     streamsSection
+
+                    // streams.json trouble, stated instead of hidden (F18): before,
+                    // a broken file looked like a fresh install and the next save
+                    // silently overwrote the user's edits.
+                    if let problem = store.fileProblem {
+                        Text(problem)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .textSelection(.enabled)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 4)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
                     if let msg = limitMessage {
                         Text(msg)
