@@ -276,8 +276,8 @@ credentials (created once via `xcrun notarytool store-credentials <profile-name>
 4. Notarize (zip keeps metadata that a plain archive drops; `<profile>` = your
    keychain profile name):
    ```sh
-   cd build && ditto -c -k --keepParent Radio.app Radio.zip
-   xcrun notarytool submit Radio.zip --keychain-profile <profile> --wait   # must end: status: Accepted
+   ditto -c -k --keepParent build/Radio.app build/Radio.zip
+   xcrun notarytool submit build/Radio.zip --keychain-profile <profile> --wait   # must end: status: Accepted
    ```
 5. Staple the ticket onto the app and verify:
    ```sh
@@ -287,9 +287,9 @@ credentials (created once via `xcrun notarytool store-credentials <profile-name>
 6. Build the DMG and publish **two copies** of the identical file — the cask URL
    points at the version-free name, so both must exist in the release:
    ```sh
-   cd build && hdiutil create -volname Radio -srcfolder Radio.app -ov -format UDZO Radio-<version>.dmg
-   cp Radio-<version>.dmg Radio.dmg
-   shasum -a 256 Radio-<version>.dmg   # the two files are byte-identical; one sha256 covers both
+   hdiutil create -volname Radio -srcfolder build/Radio.app -ov -format UDZO build/Radio-<version>.dmg
+   cp build/Radio-<version>.dmg build/Radio.dmg
+   shasum -a 256 build/Radio-<version>.dmg   # the two files are byte-identical; one sha256 covers both
    ```
 7. Tag, release, and point the cask at the new version:
    ```sh
