@@ -20,6 +20,24 @@ final class StreamStore: ObservableObject {
 
     static let shared = StreamStore()
 
+    // MARK: Streams-file problem surface (t_6e2c81b3)
+    //
+    // SURFACE ONLY at this commit — nothing sets these yet, which is exactly
+    // what the new StreamStoreTests pin as RED against main's behaviour.
+    // Main swallowed every read/write failure behind `try?`: a corrupt
+    // streams.json looked like a fresh install, the next save overwrote the
+    // user's only copy, and a failing write said nothing. The fix (next
+    // commit) sets:
+    //
+    //   loadProblem — the file exists but could not be read as a stream list;
+    //   saveProblem — a save attempt failed and nothing on disk was changed;
+    //   fileProblem — the one string for the UI: what is wrong with the file.
+
+    @Published private(set) var loadProblem: String?
+    @Published private(set) var saveProblem: String?
+
+    var fileProblem: String? { loadProblem ?? saveProblem }
+
     /// Documents directory of the app sandbox. The stream list lives here as
     /// `streams.json` (same JSON schema as the macOS app).
     let fileURL: URL
