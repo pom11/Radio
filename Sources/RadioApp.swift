@@ -636,12 +636,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sharedStore.save()
 
         case "remove":
+            // F27: both deep-link deletions go through delete() now, so the
+            // stream's stored volume key is reclaimed too (before, these
+            // paths removed entries and left their keys behind).
             if let pageUrl = param("pageUrl"), let idx = sharedStore.indexByPageUrl(pageUrl) {
-                sharedStore.streams.remove(at: idx)
-                sharedStore.save()
+                sharedStore.delete(sharedStore.streams[idx])
             } else if let streamURL = param("url") {
-                sharedStore.streams.removeAll { $0.url == streamURL }
-                sharedStore.save()
+                let doomed = sharedStore.streams.filter { $0.url == streamURL }
+                doomed.forEach { sharedStore.delete($0) }
             }
 
         case "play":

@@ -119,7 +119,9 @@ final class StreamPlayer: NSObject, ObservableObject {
         currentStream = stream
         reconnectAttempt = 0
         needsFreshPlay = false
-        let savedVolume = UserDefaults.standard.object(forKey: "playerVolume_\(stream.url)") as? Float
+        // F27: keyed by the stream id, not the url — a Refresh that rotates
+        // the url preserves the id, so the saved volume survives it.
+        let savedVolume = StreamVolumeStore.shared.volume(for: stream.id)
         if let saved = savedVolume {
             volume = saved
             previousVolume = saved > 0 ? saved : previousVolume
@@ -331,9 +333,9 @@ final class StreamPlayer: NSObject, ObservableObject {
         let clamped = min(max(value, 0), 1)
         volume = clamped
         volumeSaveTask?.cancel()
-        if let url = currentStream?.url {
+        if let id = currentStream?.id {
             let task = DispatchWorkItem {
-                UserDefaults.standard.set(clamped, forKey: "playerVolume_\(url)")
+                StreamVolumeStore.shared.save(clamped, for: id)
             }
             volumeSaveTask = task
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: task)

@@ -41,6 +41,9 @@ final class StreamStore: ObservableObject {
         fileStore = StreamsFileStore(fileURL: configDir.appendingPathComponent("streams.json"))
 
         try? FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
+        // F27: one-time cleanup of the pre-fix `playerVolume_<url>` keys;
+        // id-keyed entries are kept. Cheap, idempotent, startup-only.
+        StreamVolumeStore.shared.sweepLegacyURLKeys()
         load()
     }
 
@@ -108,6 +111,9 @@ final class StreamStore: ObservableObject {
 
     func delete(_ stream: Stream) {
         streams.removeAll { $0.id == stream.id }
+        // F27: the volume key lived on past deletion for years (0 removeObject
+        // calls repo-wide). Deletion is the reclaim point.
+        StreamVolumeStore.shared.forget(stream.id)
         save()
     }
 
