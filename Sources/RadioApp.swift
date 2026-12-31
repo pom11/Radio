@@ -666,8 +666,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var registered: [String] = []
         for slot in HotKeyManager.Slot.allCases {
             if let combo = manager.savedCombo(for: slot) {
-                manager.register(combo, for: slot)
-                registered.append("\(slot.label): \(combo.displayString)")
+                // F21: a refused combo now reports false and clears its
+                // saved binding — only count/report what is really live.
+                if manager.register(combo, for: slot) {
+                    registered.append("\(slot.label): \(combo.displayString)")
+                }
             }
         }
         if registered.isEmpty {

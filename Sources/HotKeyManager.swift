@@ -168,7 +168,8 @@ final class HotKeyManager {
         }
     }
 
-    func register(_ combo: KeyCombo, for slot: Slot) {
+    @discardableResult
+    func register(_ combo: KeyCombo, for slot: Slot) -> Bool {
         unregister(slot)
         installHandler()
 
@@ -182,14 +183,20 @@ final class HotKeyManager {
             0,
             &ref
         )
-        if status != noErr {
-            log.error("Failed to register hotkey for \(slot.label): OSStatus \(status)")
-            return
+        guard status == noErr, let ref else {
+            // F21: a refused RegisterEventHotKey used to be log-only. The
+            // saved binding stayed, the settings row kept showing the combo
+            // as bound, and the user kept pressing a dead key. Refused means
+            // un-bound: clear the saved combo (the same empty-Data sentinel
+            // saveCombo uses for "user cleared") so the row shows the truth,
+            // and tell the caller.
+            log.error("Hotkey refused for \(slot.label) (OSStatus \(status)) — binding cleared")
+            UserDefaults.standard.set(Data(), forKey: slot.defaultsKey)
+            return false
         }
-        if let ref {
-            hotKeyRefs[slot] = ref
-            log.debug("Registered hotkey \(combo.displayString) for \(slot.label)")
-        }
+        hotKeyRefs[slot] = ref
+        log.debug("Registered hotkey \(combo.displayString) for \(slot.label)")
+        return true
     }
 
     func unregister(_ slot: Slot) {
