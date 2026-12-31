@@ -46,7 +46,7 @@ for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
     --publish) PUBLISH=1 ;;
-    -h|--help) sed -n '1,40p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '1,46p' "${BASH_SOURCE[0]}"; exit 0 ;;
     -*) echo "error: unknown option: $arg" >&2; exit 2 ;;
     *) VERSION="$arg" ;;
   esac
