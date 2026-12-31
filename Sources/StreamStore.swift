@@ -99,6 +99,9 @@ final class StreamStore: ObservableObject {
     }
 
     func add(name: String, url: String, type: StreamType = .audio) {
+        // F22: a new entry goes through the same trust rule as every update
+        // path — a non-http(s) candidate is never persisted as playable.
+        guard StreamSafety.acceptableNewStreamURL(url, pageUrl: nil) else { return }
         streams.append(Stream(name: name, url: url, type: type))
         save()
     }
@@ -115,13 +118,12 @@ final class StreamStore: ObservableObject {
     /// stream URL. Every path that writes ``streams[idx].url`` must go through this
     /// guard so the extension add/update handlers and the in-app refresh enforce the
     /// same rule.
+    /// Non-http(s) or page-equal candidates must never become a stream's
+    /// playable url. The rule itself moved to RadioCore/StreamModel.swift
+    /// (`StreamSafety.refuseTainted`) so it is under test; this wrapper keeps
+    /// the app-side call sites unchanged.
     static func refuseTainted(_ candidate: String, pageUrl: String?) -> Bool {
-        let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") else { return true }
-        if let pageUrl {
-            return trimmed == pageUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return false
+        StreamSafety.refuseTainted(candidate, pageUrl: pageUrl)
     }
 
     /// Update a stream's playable URL/referer/headers after a successful source-page refetch.

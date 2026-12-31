@@ -572,6 +572,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 sharedStore.streams[idx].headers = nil
                 sharedStore.save()
             } else {
+                // F22: a NEW entry must not bypass the trust rule the update
+                // branch above enforces — a crafted link would otherwise
+                // persist a non-http or page-equal playable URL that every
+                // later refresh refuses to fix. Refuse the whole add.
+                guard StreamSafety.acceptableNewStreamURL(streamURL, pageUrl: pageUrl) else {
+                    log.error("radio://add refused: tainted candidate url for a new stream")
+                    return
+                }
                 let stream = Stream(name: streamName, url: streamURL, type: streamType, pageUrl: pageUrl, referer: referer)
                 sharedStore.streams.append(stream)
                 sharedStore.save()
