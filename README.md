@@ -110,7 +110,7 @@ Requires Xcode Command Line Tools, ffmpeg, yt-dlp, and streamlink (`make setup` 
 
 Click any stream in the popover to start playing. Click again to stop.
 
-Each stream gets its own control card with play/pause, mute, volume, device picker, and stop. When playing multiple streams, tap a card to make it the active target for hotkeys. The active card is expanded; inactive cards collapse to save space.
+Each stream gets its own control card with play/pause, mute, volume, device picker, and stop. When playing multiple streams, tap a card to make it the active target for hotkeys. The active card is expanded; inactive cards collapse to save space. Each stream's volume is remembered by the stream itself, not by its current URL — Refreshing a stream to a new address keeps its volume, and deleting a stream forgets it.
 
 For video streams, click the rectangle icon to open a floating video window. Controls appear on hover and hide again 3 seconds after your pointer leaves the window. Keyboard shortcuts work when the window is focused:
 
@@ -126,7 +126,7 @@ For video streams, click the rectangle icon to open a floating video window. Con
 
 Each stream has its own device picker — switch between MacBook speakers, AirPlay, Bluetooth, USB, or Chromecast independently. The scan button next to the picker discovers new Chromecast devices on your network.
 
-When casting to Chromecast, an HLS toggle appears for basic Chromecasts that don't support HLS natively. The proxy runs ffmpeg locally to remux the stream to MP4.
+When casting to Chromecast, an HLS toggle appears for basic Chromecasts that don't support HLS natively. The proxy runs ffmpeg locally to remux the stream to MP4. Proxy ports are reserved and reclaimed: one that fails to start is released and handed out again later, so repeated failed casts don't quietly exhaust the range.
 
 ### Hotkeys
 
@@ -176,6 +176,7 @@ radio://remove?pageUrl=https://example.com/live
 ```
 
 - `add` requires `url`; `name` is optional (defaults to the URL); `type`, `pageUrl`, `referer` optional. Re-adding with a known `pageUrl` updates that entry instead of duplicating.
+- `add` refuses a tainted candidate outright — a proposed playable URL that is not genuine http(s), or equals the entry's own `pageUrl`, is never persisted (neither as a new entry nor over an existing one). The refusal is one line in the unified log (subsystem `ro.pom.radio`).
 - `update`/`meta`/`remove` locate the stream by its `pageUrl`; `remove` also accepts `url` instead.
 - A malformed link (missing required parameter, non-`radio` scheme) is currently dropped silently — no alert, no log line to check.
 
@@ -236,9 +237,13 @@ Stated plainly, as of this HEAD (verified against the code, 2026-12-29):
   overwritten), and every write is atomic.
 - **Dropped deep links are silent** — see URL scheme above.
 - **Hotkey slots ship empty** — each slot you want must be assigned in Settings
-  before it works (slots are independent); a key combo that macOS refuses is
-  only written to the app log (unified log, subsystem `ro.pom.radio`,
-  category `hotkeys`), while the settings row keeps showing it.
+  before it works (slots are independent). A key combo that macOS refuses is
+  not kept: the binding is cleared, the settings row falls back to unbound,
+  and the refusal goes to the app log (unified log, subsystem `ro.pom.radio`,
+  category `hotkeys`) — a bound-looking row means a live hotkey.
+- **Separate Volume Control with nothing playing** still takes effect: the
+  choice is stored and applies to the next stream you start (before, it
+  silently changed nothing until a player existed).
 
 > **Note on iCloud sync (removed in v4.5.4):** v4.5.3 shipped an experimental
 > iCloud Key-Value sync of the saved stream list. It was removed because the
