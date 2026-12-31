@@ -81,6 +81,7 @@ step "Create GitHub release $TAG (never 'latest')"
 # "Latest" — an Ad Hoc iOS build must never shadow them.
 gh release create "$TAG" "$IPA#$ASSET" \
   --repo "$REPO" \
+  --target "$(git -C "$REPO_ROOT" rev-parse HEAD)" \
   --title "Radio for iPhone $VERSION" \
   --notes "Ad Hoc iOS build $VERSION (build $BUILD). Install from ${PAGES_BASE}/ios/ in Safari on a registered iPhone." \
   --latest=false
