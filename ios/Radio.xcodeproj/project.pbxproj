@@ -19,6 +19,7 @@
 		733D5B9F996166A6998899CC /* SafariView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB6510B8D15525CB33A105A8 /* SafariView.swift */; };
 		7AACE6C760396F59D9C1AC61 /* LiteralManifestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E43415F88EEDCE6E2FA3B6F /* LiteralManifestTests.swift */; };
 		7C18F643D96B402089DA33F6 /* StreamRefetch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3592D7C48D94252502A6B816 /* StreamRefetch.swift */; };
+		8472449EFEA3ADF8AC8981BB /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7AFB3FA3DDFCAFDAD51E8379 /* PrivacyInfo.xcprivacy */; };
 		8A2AC394B0DEFD8D18486859 /* RadioApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40EF9BC181449D85D7A566AB /* RadioApp.swift */; };
 		8F995DD7123657236DB3B8F0 /* AddStreamSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81C0903AC6C3129100D7414E /* AddStreamSheet.swift */; };
 		9673A13FE3EA3AD04075CAE4 /* PlayerManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6667DFCFD315B9842A8F446E /* PlayerManager.swift */; };
@@ -33,6 +34,7 @@
 		AF2FEEA4A8EF04B2A418EC17 /* Stream.swift in Sources */ = {isa = PBXBuildFile; fileRef = C766C15FBAA661D54E2AB439 /* Stream.swift */; };
 		B1FA0D274BB99EEE5A1E5D84 /* NowPlaying.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F0D00042749667FA6407BCC /* NowPlaying.swift */; };
 		B314ADA64824A7E12B7A77A5 /* QRScannerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE44FE6131A38B173B3C3171 /* QRScannerController.swift */; };
+		C947E2A55DFF7AB29F099A51 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CB61823EE980FFDA81AE5D7D /* Assets.xcassets */; };
 		CA354657A65EC89C6616A869 /* ChannelResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = E447DF05519267E103F32060 /* ChannelResolver.swift */; };
 		CB1F2DF984872BF1CB5D4F67 /* RefetchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D428B0BE49705EF792261A4D /* RefetchTests.swift */; };
 		D1C76960E61FAAD876FA9F30 /* DeepLinkHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80908BC8714E2E47B5928B75 /* DeepLinkHandler.swift */; };
@@ -82,6 +84,7 @@
 		625A72E09F00952584CB45CF /* VideoSurfaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoSurfaceTests.swift; sourceTree = "<group>"; };
 		6667DFCFD315B9842A8F446E /* PlayerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerManager.swift; sourceTree = "<group>"; };
 		715CCB0B43A554442F549FE9 /* CarPlayRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayRefresh.swift; sourceTree = "<group>"; };
+		7AFB3FA3DDFCAFDAD51E8379 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		80908BC8714E2E47B5928B75 /* DeepLinkHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepLinkHandler.swift; sourceTree = "<group>"; };
 		81698D1C912AFD96176673B8 /* VideoFullscreenPiPTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoFullscreenPiPTests.swift; sourceTree = "<group>"; };
 		81C0903AC6C3129100D7414E /* AddStreamSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddStreamSheet.swift; sourceTree = "<group>"; };
@@ -102,6 +105,7 @@
 		BD67A18C9CEECA7A26393D60 /* QRScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScanView.swift; sourceTree = "<group>"; };
 		C0490413F1D3B7D5CE14EC12 /* StreamsListPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamsListPolicyTests.swift; sourceTree = "<group>"; };
 		C766C15FBAA661D54E2AB439 /* Stream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stream.swift; sourceTree = "<group>"; };
+		CB61823EE980FFDA81AE5D7D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		CB6510B8D15525CB33A105A8 /* SafariView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariView.swift; sourceTree = "<group>"; };
 		D428B0BE49705EF792261A4D /* RefetchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefetchTests.swift; sourceTree = "<group>"; };
 		E447DF05519267E103F32060 /* ChannelResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelResolver.swift; sourceTree = "<group>"; };
@@ -166,6 +170,7 @@
 			children = (
 				81C0903AC6C3129100D7414E /* AddStreamSheet.swift */,
 				8A605F49F29EC3611BE494C4 /* AirPlay.swift */,
+				CB61823EE980FFDA81AE5D7D /* Assets.xcassets */,
 				9E2D912CC2CA888562D5B4CC /* CarPlayAppDelegate.swift */,
 				715CCB0B43A554442F549FE9 /* CarPlayRefresh.swift */,
 				FD69118C654D6B3BE0F91293 /* CarPlaySceneDelegate.swift */,
@@ -177,6 +182,7 @@
 				EC075B35FEF20313AF96F4B2 /* PictureInPicture.swift */,
 				917C90BFB6DB898BB5FE4DC2 /* PlayerBarPolicy.swift */,
 				6667DFCFD315B9842A8F446E /* PlayerManager.swift */,
+				7AFB3FA3DDFCAFDAD51E8379 /* PrivacyInfo.xcprivacy */,
 				AE44FE6131A38B173B3C3171 /* QRScannerController.swift */,
 				5E003833D145A418C5E884ED /* QRScanSession.swift */,
 				BD67A18C9CEECA7A26393D60 /* QRScanView.swift */,
@@ -237,6 +243,7 @@
 			buildConfigurationList = 53CA566D940569C8B87B1192 /* Build configuration list for PBXNativeTarget "Radio" */;
 			buildPhases = (
 				69B6D622D3D1AB1F2C434E09 /* Sources */,
+				2FF4319769F3AEA8B328CEDD /* Resources */,
 			);
 			buildRules = (
 			);
@@ -293,6 +300,18 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		2FF4319769F3AEA8B328CEDD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C947E2A55DFF7AB29F099A51 /* Assets.xcassets in Resources */,
+				8472449EFEA3ADF8AC8981BB /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		20EBFBA5009F3AC372316397 /* Sources */ = {
@@ -376,6 +395,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Radio/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -385,6 +405,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = ro.pom.radio.ios;
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -588,6 +609,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Radio/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -597,6 +619,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = ro.pom.radio.ios;
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
