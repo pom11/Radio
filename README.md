@@ -316,6 +316,35 @@ signed and notarized. Never run `codesign -dvv` / `stapler validate` against the
 `.dmg` itself; a UDZO image is never signed or stapled. Release artifacts stay out
 of git; they ship only via the GitHub release.
 
+### iPhone (Ad Hoc IPA + install page)
+
+The iOS app in `ios/` ships as an **Ad Hoc** build — never through the App Store.
+One command produces the signed IPA plus a ready-to-publish OTA install page:
+
+```sh
+export RADIO_DEVELOPMENT_TEAM=<TEAMID>   # Xcode → Settings → Accounts
+scripts/release_ios.sh 1.0.0             # builds + verifies, publishes nothing
+scripts/release_ios.sh --dry-run 1.0.0   # prints every step, runs no tool
+scripts/release_ios.sh --publish 1.0.0   # the extra step ONLY when asked for
+```
+
+`--publish` creates the `ios-v<version>` GitHub release with `--latest=false`
+(the macOS `v*` releases stay the repository's "Latest") and adds the `ios/`
+subtree to the `gh-pages` install page, keeping every file already there.
+Once published, install from <https://pom11.github.io/Radio/ios/> in **Safari**
+on the iPhone, then trust the certificate under Settings → General → VPN &
+Device Management.
+
+Only iPhones **registered in the team's provisioning profile** can install —
+the script refuses early when the Mac sees no registered iPhone, and re-checks
+the exported profile for a non-empty device list afterwards. What does not
+work on iPhone at all: CarPlay (Apple has not granted the
+`com.apple.developer.carplay-audio` entitlement) and DASH `.mpd` streams
+(AVPlayer has no DASH playback — macOS gets them via streamlink). Prereqs,
+per-script environment variables and troubleshooting: `ios/README.md`.
+Script behaviour is gated by `scripts/test_release_ios.sh` (fake
+`xcodebuild`/`gh`; the plist itself is checked with `plutil`).
+
 ## Uninstall
 
 Turn **Launch at Login** off in Radio's settings first (it unregisters the login
