@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Privacy manifest for the iOS target.
+
+  Checked against code, not assumed (release card 2026-12-31): the app uses no
+  Apple "required reason API" category — grep over ios/Radio finds no
+  UserDefaults, file-timestamp reads (contentModificationDate /
+  attributesOfItem), disk-capacity reads (volumeAvailableCapacity), system
+  boot time (systemUptime) or keyboard-discovery access. So
+  NSPrivacyAccessedAPITypes is deliberately empty. If any of those APIs is
+  ever used, its category and an Apple reason code MUST be added here in the
+  same commit, or App Store validation will reject the build.
+
+  The app collects nothing, tracks nothing, and talks only to the stream URLs
+  the user imports themselves — the three empty keys below state exactly that.
+-->
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array/>
+</dict>
+</plist>

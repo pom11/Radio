@@ -1,5 +1,15 @@
 import SwiftUI
 
+/// "Radio 1.0.0 (1)" — the installed release identity, read from the bundle
+/// (project.yml MARKETING_VERSION / CURRENT_PROJECT_VERSION feed these keys).
+/// Ad Hoc testers ask "which build is on my phone"; this is the answer, so it
+/// reads the bundle rather than a hard-coded constant a release could forget.
+func appVersionText(bundle: Bundle = .main) -> String {
+    let marketing = bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+    let build = bundle.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+    return "Radio \(marketing) (\(build))"
+}
+
 /// Basic stream list UI. Each row taps into the single shared player — playing a
 /// new stream replaces the current one (exactly one playing at a time).
 struct ContentView: View {
@@ -120,6 +130,16 @@ struct ContentView: View {
                         for s in toDelete { store.delete(s) }
                     }
                 }
+
+                // Installed release identity (see appVersionText). A caption,
+                // not a navigation destination — an Ad Hoc build has no
+                // update channel, so the number is the whole "About" screen.
+                Text(appVersionText())
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .accessibilityIdentifier("aboutVersionRow")
+                    .listRowSeparator(.hidden)
             }
             .navigationTitle("Radio")
             .toolbar {
