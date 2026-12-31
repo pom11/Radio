@@ -100,7 +100,7 @@ final class StreamPlayer: NSObject, ObservableObject {
         super.init()
         let defaults = UserDefaults.standard
         volume = defaults.object(forKey: "playerVolume") as? Float ?? 0.5
-        separateControls = defaults.object(forKey: "separateControls") as? Bool ?? true
+        separateControls = SeparateControlsPreference.shared.preferred
         previousVolume = volume
     }
 
@@ -357,7 +357,7 @@ final class StreamPlayer: NSObject, ObservableObject {
 
     func setSeparateControls(_ value: Bool) {
         separateControls = value
-        UserDefaults.standard.set(value, forKey: "separateControls")
+        SeparateControlsPreference.shared.preferred = value
         if value {
             avPlayer?.volume = isMuted ? 0 : volume
         } else {

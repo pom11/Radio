@@ -175,6 +175,10 @@ final class PlayerManager: ObservableObject {
     // MARK: - Separate Controls (global)
 
     func setSeparateControlsAll(_ value: Bool) {
+        // F25: persist first, so a toggle with nothing playing still changes
+        // the preference (the next player starts with it) instead of being a
+        // silent no-op over an empty player list.
+        SeparateControlsPreference.shared.preferred = value
         for player in players {
             player.setSeparateControls(value)
         }
