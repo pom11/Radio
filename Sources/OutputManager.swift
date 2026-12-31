@@ -183,6 +183,16 @@ final class OutputManager: ObservableObject {
 
     func startProxy(hlsURL: String, port: Int, headers: [String: String] = [:], completion: @escaping (String?, Int?) -> Void) {
         stopProxy(port: port)
+        // stopProxy released the previous proxy's reservation; re-claim the
+        // port before binding so a first-fit allocate() from another player
+        // (RadioCore PortAllocator now really reuses released ports, F19)
+        // cannot be handed this one under us. A refusal (out-of-range port)
+        // fails honestly and binds nothing.
+        guard CastProxy.reservePort(port) else {
+            Logger(subsystem: "ro.pom.radio", category: "OutputManager").error("startProxy refused: port \(port) outside the allocatable range")
+            completion(nil, nil)
+            return
+        }
 
         Task.detached {
             let proxy = CastProxy()
@@ -193,6 +203,12 @@ final class OutputManager: ObservableObject {
                 }
             } else {
                 await MainActor.run {
+                    // F19: a failed proxy used to be dropped without being
+                    // stored, so nothing ever released its reserved port —
+                    // every failed cast leaked one until casting died on an
+                    // exhausted range. Stored like a live one, stopPort /
+                    // the player's castStop now reclaims it exactly once.
+                    self.proxies[port] = proxy
                     completion(nil, nil)
                 }
             }

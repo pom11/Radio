@@ -19,27 +19,21 @@ private final class LockBox<T>: @unchecked Sendable {
 final class CastProxy: @unchecked Sendable {
 
     // MARK: - Shared Port Allocator
-
-    private static let portLock = NSLock()
-    nonisolated(unsafe) private static var usedPorts: Set<Int> = []
-    nonisolated(unsafe) private static var nextPort: Int = 9723
+    //
+    // The reservation table itself lives in RadioCore/PortAllocator.swift so
+    // the release-and-reuse contract of F19 is under test. These two statics
+    // keep the app-side call sites (and stop()'s release) unchanged.
 
     static func allocatePort() -> Int {
-        portLock.lock()
-        defer { portLock.unlock() }
-        while usedPorts.contains(nextPort) {
-            nextPort += 1
-        }
-        let port = nextPort
-        usedPorts.insert(port)
-        nextPort += 1
-        return port
+        PortAllocator.shared.allocate()
     }
 
     static func releasePort(_ port: Int) {
-        portLock.lock()
-        defer { portLock.unlock() }
-        usedPorts.remove(port)
+        PortAllocator.shared.release(port)
+    }
+
+    static func reservePort(_ port: Int) -> Bool {
+        PortAllocator.shared.reserve(port)
     }
 
     // MARK: - Instance Properties
