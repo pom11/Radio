@@ -260,10 +260,13 @@ else
   built_ipa="$(find "$EXPORT_DIR" -maxdepth 1 -type f -name '*.ipa' | head -1)"
   [ -n "$built_ipa" ] || { echo "error: export produced no .ipa under $EXPORT_DIR" >&2; exit 1; }
   cp "$built_ipa" "$IPA"
-  payload_plist="$(unzip -p "$IPA" 'Payload/*.app/Info.plist')"
-  got_marketing="$(printf '%s' "$payload_plist" | plutil -extract CFBundleShortVersionString raw -o - - 2>/dev/null || true)"
-  got_version="$(printf '%s' "$payload_plist" | plutil -extract CFBundleVersion raw -o - - 2>/dev/null || true)"
-  got_bundle="$(printf '%s' "$payload_plist" | plutil -extract CFBundleIdentifier raw -o - - 2>/dev/null || true)"
+  # To a file, never into a shell variable: a real IPA carries a BINARY plist
+  # and the shell drops its zero bytes.
+  payload_plist="$BUILD_DIR/Info.plist"
+  unzip -p "$IPA" 'Payload/*.app/Info.plist' > "$payload_plist"
+  got_marketing="$(plutil -extract CFBundleShortVersionString raw -o - "$payload_plist" 2>/dev/null || true)"
+  got_version="$(plutil -extract CFBundleVersion raw -o - "$payload_plist" 2>/dev/null || true)"
+  got_bundle="$(plutil -extract CFBundleIdentifier raw -o - "$payload_plist" 2>/dev/null || true)"
   [ "$got_marketing" = "$VERSION" ] || { echo "error: IPA CFBundleShortVersionString is '$got_marketing', expected $VERSION" >&2; exit 1; }
   [ "$got_version" = "$BUILD" ] || { echo "error: IPA CFBundleVersion is '$got_version', expected $BUILD" >&2; exit 1; }
   [ "$got_bundle" = "$BUNDLE_ID" ] || { echo "error: IPA bundle id is '$got_bundle', expected $BUNDLE_ID" >&2; exit 1; }

@@ -74,6 +74,7 @@ if [ "$mode" = export ]; then
 </dict>
 </plist>
 PL
+  plutil -convert binary1 "$stage/Info.plist"   # a real export is binary
   if [ "${FAKE_ZERO_DEVICES:-0}" = 1 ]; then devices=""
   else devices="    <string>00008130-DEADBEEFCAFEBABE</string>"; fi
   cat > "$stage/embedded.mobileprovision" <<PL
