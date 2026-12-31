@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!--
+  install_page.template.html — source for the Radio iOS install page.
+  scripts/release_ios.sh renders it with sed: 1.0.0, 1, itms-services://?action=download-manifest&url=https%3A%2F%2Fpom11.github.io%2FRadio%2Fios%2Fmanifest.plist
+  (the full itms-services link with the percent-encoded manifest URL).
+  Published to gh-pages under ios/index.html by scripts/publish_ios.sh.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radio for iPhone 1.0.0</title>
+<link rel="icon" type="image/png" sizes="57x57" href="icons/icon-57.png">
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: -apple-system, system-ui, sans-serif; background: #101014;
+         color: #e8e8ee; margin: 0; display: flex; min-height: 100vh; }
+  main { margin: auto; padding: 2rem; max-width: 34rem; text-align: center; }
+  img.appicon { width: 96px; height: 96px; border-radius: 22px; }
+  h1 { font-size: 1.5rem; margin: 0.75rem 0 0.25rem; }
+  .version { color: #9a9aa8; margin: 0 0 1.5rem; }
+  a.install { display: inline-block; background: #ff5722; color: #fff;
+              text-decoration: none; font-size: 1.1rem; font-weight: 600;
+              padding: 0.8rem 2.2rem; border-radius: 12px; margin-bottom: 2rem; }
+  ol { text-align: left; color: #b8b8c4; line-height: 1.7; }
+  .note { color: #8a8a96; font-size: 0.85rem; margin-top: 2rem; }
+</style>
+</head>
+<body>
+<main>
+  <img class="appicon" src="icons/icon-1024.png" alt="Radio app icon">
+  <h1>Radio for iPhone</h1>
+  <p class="version">version 1.0.0 (build 1)</p>
+  <p><a class="install" href="itms-services://?action=download-manifest&url=https%3A%2F%2Fpom11.github.io%2FRadio%2Fios%2Fmanifest.plist">Install Radio</a></p>
+  <ol>
+    <li>Open this page in <strong>Safari</strong> on the iPhone (other browsers
+        and in-app web views ignore the install link).</li>
+    <li>Tap <strong>Install Radio</strong>, then confirm the pop-up.</li>
+    <li>First launch: <strong>Settings → General → VPN &amp; Device
+        Management</strong> → trust the developer certificate.</li>
+  </ol>
+  <p class="note">Ad Hoc build: only iPhones registered in the team's
+  provisioning profile can install — an unregistered device rejects the
+  install with “unable to verify” or “not signed properly”.
+  CarPlay and DASH (.mpd) streams do not work in this build.</p>
+</main>
+</body>
+</html>
