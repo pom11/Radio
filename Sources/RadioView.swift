@@ -462,7 +462,7 @@ struct GeneralDetail: View {
                 }
 
                 Toggle(isOn: Binding(
-                    get: { manager.activePlayer?.separateControls ?? true },
+                    get: { manager.activePlayer?.separateControls ?? SeparateControlsPreference.shared.preferred },
                     set: { manager.setSeparateControlsAll($0) }
                 )) {
                     VStack(alignment: .leading) {

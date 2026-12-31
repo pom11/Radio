@@ -76,3 +76,33 @@ public struct Stream: Identifiable, Codable, Equatable {
         return .other
     }
 }
+
+/// The single trust rule for any URL about to become a stream's playable url.
+/// A `radio://` deep link or a refresh may propose a URL; only a genuine
+/// http(s) URL that is not the stream's own source page may be persisted as
+/// playable. Audit 2026-12-28 F22: the deep-link add path enforced this rule
+/// only when updating an existing entry — a NEW entry from a crafted link
+/// still appended raw, planting a junk playable URL that every later refresh
+/// then refuses to fix. Lives in RadioCore so the rule itself is testable
+/// (same pattern as ReconnectPolicy / StatusDisplay / StreamsFileStore).
+public enum StreamSafety {
+    /// True if a candidate URL is "tainted" and must NOT be persisted as a
+    /// stream's playable url: either it is not a genuine http(s) URL (a
+    /// resolver last-resort fallback), or it equals the stream's own source
+    /// page (pageUrl) — the exact dead-page scenario where a source page URL
+    /// would silently replace a working stream URL.
+    public static func refuseTainted(_ candidate: String, pageUrl: String?) -> Bool {
+        let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") else { return true }
+        if let pageUrl {
+            return trimmed == pageUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return false
+    }
+
+    /// Accept/decide for a brand-new stream entry (no existing url to keep):
+    /// a tainted candidate refuses the whole add.
+    public static func acceptableNewStreamURL(_ candidate: String, pageUrl: String?) -> Bool {
+        !refuseTainted(candidate, pageUrl: pageUrl)
+    }
+}

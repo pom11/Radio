@@ -572,6 +572,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 sharedStore.streams[idx].headers = nil
                 sharedStore.save()
             } else {
+                // F22: a NEW entry must not bypass the trust rule the update
+                // branch above enforces — a crafted link would otherwise
+                // persist a non-http or page-equal playable URL that every
+                // later refresh refuses to fix. Refuse the whole add.
+                guard StreamSafety.acceptableNewStreamURL(streamURL, pageUrl: pageUrl) else {
+                    log.error("radio://add refused: tainted candidate url for a new stream")
+                    return
+                }
                 let stream = Stream(name: streamName, url: streamURL, type: streamType, pageUrl: pageUrl, referer: referer)
                 sharedStore.streams.append(stream)
                 sharedStore.save()
@@ -628,12 +636,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sharedStore.save()
 
         case "remove":
+            // F27: both deep-link deletions go through delete() now, so the
+            // stream's stored volume key is reclaimed too (before, these
+            // paths removed entries and left their keys behind).
             if let pageUrl = param("pageUrl"), let idx = sharedStore.indexByPageUrl(pageUrl) {
-                sharedStore.streams.remove(at: idx)
-                sharedStore.save()
+                sharedStore.delete(sharedStore.streams[idx])
             } else if let streamURL = param("url") {
-                sharedStore.streams.removeAll { $0.url == streamURL }
-                sharedStore.save()
+                let doomed = sharedStore.streams.filter { $0.url == streamURL }
+                doomed.forEach { sharedStore.delete($0) }
             }
 
         case "play":
@@ -656,8 +666,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var registered: [String] = []
         for slot in HotKeyManager.Slot.allCases {
             if let combo = manager.savedCombo(for: slot) {
-                manager.register(combo, for: slot)
-                registered.append("\(slot.label): \(combo.displayString)")
+                // F21: a refused combo now reports false and clears its
+                // saved binding — only count/report what is really live.
+                if manager.register(combo, for: slot) {
+                    registered.append("\(slot.label): \(combo.displayString)")
+                }
             }
         }
         if registered.isEmpty {

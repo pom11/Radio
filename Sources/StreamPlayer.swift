@@ -100,7 +100,7 @@ final class StreamPlayer: NSObject, ObservableObject {
         super.init()
         let defaults = UserDefaults.standard
         volume = defaults.object(forKey: "playerVolume") as? Float ?? 0.5
-        separateControls = defaults.object(forKey: "separateControls") as? Bool ?? true
+        separateControls = SeparateControlsPreference.shared.preferred
         previousVolume = volume
     }
 
@@ -119,7 +119,9 @@ final class StreamPlayer: NSObject, ObservableObject {
         currentStream = stream
         reconnectAttempt = 0
         needsFreshPlay = false
-        let savedVolume = UserDefaults.standard.object(forKey: "playerVolume_\(stream.url)") as? Float
+        // F27: keyed by the stream id, not the url — a Refresh that rotates
+        // the url preserves the id, so the saved volume survives it.
+        let savedVolume = StreamVolumeStore.shared.volume(for: stream.id)
         if let saved = savedVolume {
             volume = saved
             previousVolume = saved > 0 ? saved : previousVolume
@@ -331,9 +333,9 @@ final class StreamPlayer: NSObject, ObservableObject {
         let clamped = min(max(value, 0), 1)
         volume = clamped
         volumeSaveTask?.cancel()
-        if let url = currentStream?.url {
+        if let id = currentStream?.id {
             let task = DispatchWorkItem {
-                UserDefaults.standard.set(clamped, forKey: "playerVolume_\(url)")
+                StreamVolumeStore.shared.save(clamped, for: id)
             }
             volumeSaveTask = task
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: task)
@@ -357,7 +359,7 @@ final class StreamPlayer: NSObject, ObservableObject {
 
     func setSeparateControls(_ value: Bool) {
         separateControls = value
-        UserDefaults.standard.set(value, forKey: "separateControls")
+        SeparateControlsPreference.shared.preferred = value
         if value {
             avPlayer?.volume = isMuted ? 0 : volume
         } else {
