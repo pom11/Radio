@@ -99,15 +99,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ]
 
     private func checkDependencies() {
-        let searchPaths = ["/opt/homebrew/bin", "/usr/local/bin"]
-        let fm = FileManager.default
-
         var missing: [String] = []
         var outdated: [(name: String, installed: String, minimum: String)] = []
 
         for tool in Self.requiredTools {
-            guard let toolPath = searchPaths.first(where: { fm.fileExists(atPath: "\($0)/\(tool.name)") })
-                .map({ "\($0)/\(tool.name)" }) else {
+            // F28: one shared lookup (RadioCore ToolLocator, under test) —
+            // a tool on any PATH or under a version manager's shims is no
+            // longer reported missing.
+            guard let toolPath = ToolLocator.find(name: tool.name) else {
                 missing.append(tool.name)
                 continue
             }

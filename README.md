@@ -89,6 +89,7 @@ Requires Xcode Command Line Tools, ffmpeg, yt-dlp, and streamlink (`make setup` 
 - [streamlink](https://formulae.brew.sh/formula/streamlink) — DASH-to-HLS conversion, live TV streams
 
 > Installed automatically via `brew install --cask pom11/tap/radio`. If any are missing, Radio shows a setup guide on launch.
+> Radio looks for them in the Homebrew prefixes, `~/.local/bin`, `~/bin`, the mise and asdf shim directories, and everywhere else on your `PATH` — a tool installed through a version manager counts as installed.
 
 ## Usage
 
@@ -254,6 +255,21 @@ Stated plainly, as of this HEAD (verified against the code, 2026-12-29):
 > profile, and iCloud Key-Value is not reliably available to a non-sandboxed
 > Developer-ID app. Removing the feature restores a launchable app; stream
 > storage remains purely local in `streams.json`.
+
+## Testing
+
+The pure logic (deep-link guards, reconnect policy, port allocation, volume
+keys, tool lookup…) lives in the `RadioCore` module and is covered by unit
+tests in `Tests/RadioTests`. Run them from the repo root:
+
+```sh
+make test
+# or explicitly, when xcode-select points at Command Line Tools:
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
+```
+
+The AppKit-facing sources stay outside the test target; see TODO.md for
+widening the test surface.
 
 ## Release
 

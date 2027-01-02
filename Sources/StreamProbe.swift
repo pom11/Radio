@@ -296,17 +296,13 @@ enum StreamProbe {
 
     private static func findTool(_ name: String) -> String? {
         if let cached = toolCache[name] { return cached }
-        let paths = [
-            "/opt/homebrew/bin/\(name)",
-            "/usr/local/bin/\(name)",
-        ]
-        for path in paths {
-            if FileManager.default.fileExists(atPath: path) {
-                toolCache[name] = path
-                return path
-            }
-        }
-        return nil
+        // F28: the old two-prefix list made a tool installed anywhere else
+        // (another prefix, mise/asdf shims, ~/.local/bin, anything on PATH)
+        // look "missing". RadioCore ToolLocator searches a deterministic
+        // ordered list — kept in RadioCore so it is under test.
+        guard let found = ToolLocator.find(name: name) else { return nil }
+        toolCache[name] = found
+        return found
     }
 
     // MARK: - Process Runner
@@ -319,8 +315,12 @@ enum StreamProbe {
                 process.executableURL = URL(fileURLWithPath: executable)
                 process.arguments = arguments
                 var env = ProcessInfo.processInfo.environment
-                let extraPaths = "/opt/homebrew/bin:/usr/local/bin"
-                env["PATH"] = extraPaths + ":" + (env["PATH"] ?? "/usr/bin:/bin")
+                // Search dirs first, PATH after — a tool found via a shim can
+                // itself resolve its siblings (yt-dlp finding ffmpeg), F28.
+                env["PATH"] = ToolLocator.childPath(
+                    pathEnv: env["PATH"] ?? "/usr/bin:/bin",
+                    home: NSHomeDirectory()
+                )
                 process.environment = env
 
                 let stdoutPipe = Pipe()
