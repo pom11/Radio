@@ -5,7 +5,7 @@ APP_BUNDLE  = build/$(APP_NAME).app
 CONTENTS    = $(APP_BUNDLE)/Contents
 INSTALL_DIR = /Applications
 
-.PHONY: build install setup clean run
+.PHONY: build install setup clean run test
 
 build:
 	swift build -c release
@@ -43,6 +43,12 @@ install: build
 setup:
 	brew install ffmpeg yt-dlp streamlink
 	@echo "Dependencies installed."
+
+# Unit tests (RadioCore logic in Tests/RadioTests). Needs a full Xcode, not
+# just Command Line Tools; if `xcode-select -p` prints .../CommandLineTools,
+# run: DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer make test
+test:
+	swift test
 
 run: build
 	open $(APP_BUNDLE)
